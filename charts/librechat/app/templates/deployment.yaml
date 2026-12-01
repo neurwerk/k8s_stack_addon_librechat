@@ -138,6 +138,10 @@ spec:
               value: {{ .Values.frontendLibrechat.app.service.port | quote }}
             - name: NODE_ENV
               value: production
+            {{- with .Values.frontendLibrechat.app.customFooter }}
+            - name: CUSTOM_FOOTER
+              value: {{ . | quote }}
+            {{- end }}
             {{- range $direction, $endpoint := $speech }}
             {{- if $endpoint.settings.auth.enabled }}
             - name: LIBRECHAT_{{ upper $direction }}_API_KEY

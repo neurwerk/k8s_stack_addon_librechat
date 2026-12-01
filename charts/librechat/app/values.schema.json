@@ -32,6 +32,7 @@
       "properties": {
         "hostname": {"type": "string"},
         "app": {"type": "object", "properties": {
+          "customFooter": {"type": "string"},
           "replicas": {"type": "integer", "minimum": 0},
           "resources": {"$ref": "#/definitions/resources"},
           "service": {"type": "object", "properties": {"port": {"$ref": "#/definitions/port"}}},
