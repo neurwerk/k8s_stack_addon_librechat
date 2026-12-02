@@ -34,7 +34,7 @@ frontendLibrechat:
     streamDeltaCoalesceMs: 0
     replicas: 1
     permissions:
-      toolingImage: ghcr.io/neurwerk/k8s-stack-addon-librechat-tooling:0.1.10@sha256:016f19e08768c168b046ec9f6301b2045df75271c0a3571970700b1526883a3d
+      toolingImage: ghcr.io/neurwerk/k8s-stack-addon-librechat-tooling:0.1.11@sha256:b76f4a28bda25a9f86e32226e891e0502be919843109094ccb3a12263bce1002
       # Finite release gate; policy itself is platform-owned, not a client override.
       resources:
         requests:
