@@ -2,8 +2,8 @@ apiVersion: v2
 name: frontend-librechat
 description: First-party LibreChat UI and API workload
 type: application
-version: 1.2.15
-appVersion: "v0.8.9-rc1"
+version: 1.2.16
+appVersion: "v0.8.9-dev.bb99552"
 annotations:
-  source.commit: 8d3da9bbb220a0a96be9330a2e1cbd385fb786d5
+  source.commit: bb99552a252732dc4f50f37eff037982c0a7e0ba
   source.repository: https://github.com/LibreChat-AI/LibreChat

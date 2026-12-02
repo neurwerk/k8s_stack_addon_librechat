@@ -28,7 +28,7 @@ frontendLibrechat:
   app:
     # Optional Markdown footer; leave empty to keep LibreChat's default.
     customFooter: ""
-    image: ghcr.io/librechat-ai/librechat:v0.8.9-rc1@sha256:26e3290c82002fd5e4d5e0fd8f7de4d2f2a430f12049d82190d1e4a80f2a3cb2
+    image: ghcr.io/librechat-ai/librechat-dev:bb99552a252732dc4f50f37eff037982c0a7e0ba@sha256:874285e33fa704b7803d0dc2eb08cc73c8bee04b3e1acc135dca6cc122dd62ff
     imagePullPolicy: IfNotPresent
     # Keep upstream Redis stream delta coalescing disabled by default.
     streamDeltaCoalesceMs: 0
