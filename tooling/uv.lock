@@ -617,8 +617,8 @@ wheels = [
 
 [[package]]
 name = "k8s-stack-tooling"
-version = "0.18.3"
-source = { url = "https://github.com/neurwerk/k8s_stack_tooling/releases/download/v0.18.3/k8s_stack_tooling-0.18.3-py3-none-any.whl" }
+version = "0.22.1"
+source = { url = "https://github.com/neurwerk/k8s_stack_tooling/releases/download/v0.22.1/k8s_stack_tooling-0.22.1-py3-none-any.whl" }
 dependencies = [
     { name = "cryptography" },
     { name = "defusedxml" },
@@ -633,7 +633,7 @@ dependencies = [
     { name = "urllib3" },
 ]
 wheels = [
-    { url = "https://github.com/neurwerk/k8s_stack_tooling/releases/download/v0.18.3/k8s_stack_tooling-0.18.3-py3-none-any.whl", hash = "sha256:d96dc9ffdacdccbdf5762d3147cf922fa1a04f9f2775b6a7e965d34b413f9c1f" },
+    { url = "https://github.com/neurwerk/k8s_stack_tooling/releases/download/v0.22.1/k8s_stack_tooling-0.22.1-py3-none-any.whl", hash = "sha256:ad2f91cb2a5a9a9729f3764223f64fcf9f78835640c9f2edc3d40860ca3777b1" },
 ]
 
 [package.metadata]
@@ -686,7 +686,7 @@ wheels = [
 
 [[package]]
 name = "librechat-tooling"
-version = "0.1.10"
+version = "0.1.11"
 source = { editable = "." }
 dependencies = [
     { name = "k8s-stack-tooling" },
@@ -702,11 +702,11 @@ dev = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "k8s-stack-tooling", url = "https://github.com/neurwerk/k8s_stack_tooling/releases/download/v0.18.3/k8s_stack_tooling-0.18.3-py3-none-any.whl" }]
+requires-dist = [{ name = "k8s-stack-tooling", url = "https://github.com/neurwerk/k8s_stack_tooling/releases/download/v0.22.1/k8s_stack_tooling-0.22.1-py3-none-any.whl" }]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "openbao-stack-setup", url = "https://github.com/neurwerk/k8s_stack_tooling/releases/download/stack-setup-v0.8.6/openbao_stack_setup-0.8.6-py3-none-any.whl" },
+    { name = "openbao-stack-setup", url = "https://github.com/neurwerk/k8s_stack_tooling/releases/download/stack-setup-v0.8.15/openbao_stack_setup-0.8.15-py3-none-any.whl" },
     { name = "pytest", specifier = ">=8" },
     { name = "pyyaml", specifier = ">=6.0,<7" },
     { name = "ruff", specifier = ">=0.15.17" },
@@ -862,8 +862,8 @@ wheels = [
 
 [[package]]
 name = "openbao-stack-setup"
-version = "0.8.6"
-source = { url = "https://github.com/neurwerk/k8s_stack_tooling/releases/download/stack-setup-v0.8.6/openbao_stack_setup-0.8.6-py3-none-any.whl" }
+version = "0.8.15"
+source = { url = "https://github.com/neurwerk/k8s_stack_tooling/releases/download/stack-setup-v0.8.15/openbao_stack_setup-0.8.15-py3-none-any.whl" }
 dependencies = [
     { name = "cryptography" },
     { name = "k8s-stack-tooling" },
@@ -874,13 +874,13 @@ dependencies = [
     { name = "requests" },
 ]
 wheels = [
-    { url = "https://github.com/neurwerk/k8s_stack_tooling/releases/download/stack-setup-v0.8.6/openbao_stack_setup-0.8.6-py3-none-any.whl", hash = "sha256:fbc2e7155c4bd9b95699c7362990abfd71a023f29404afbb0c673855b64fb717" },
+    { url = "https://github.com/neurwerk/k8s_stack_tooling/releases/download/stack-setup-v0.8.15/openbao_stack_setup-0.8.15-py3-none-any.whl", hash = "sha256:16f5f7a39c43e834328aa1e868f143c14c5171251a3b4c1ee63d80a238929c41" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "cryptography", specifier = ">=50.0.0" },
-    { name = "k8s-stack-tooling", url = "https://github.com/neurwerk/k8s_stack_tooling/releases/download/v0.18.3/k8s_stack_tooling-0.18.3-py3-none-any.whl" },
+    { name = "k8s-stack-tooling", specifier = ">=0.21.1" },
     { name = "kubernetes", specifier = ">=36.0.3,<37" },
     { name = "pydantic", specifier = ">=2.10,<3" },
     { name = "pyyaml", specifier = ">=6.0" },

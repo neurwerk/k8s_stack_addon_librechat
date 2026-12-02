@@ -3,7 +3,7 @@ kind: AddonRelease
 metadata:
   name: librechat
 spec:
-  version: 0.1.14
+  version: 0.1.15
   status: ready
   sourceName: librechat-addon
   configurationKey: frontendLibrechat
@@ -20,7 +20,7 @@ spec:
     - {kind: ConfigMap, namespace: infra-cert-manager, name: client-values, owner: client}
   prerequisites:
     base: 0.3.34
-    tooling: 0.18.3
+    tooling: 0.22.1
     stackSetup: 0.8.6
     baseCharts:
       - charts/postgres/documentdb-addon
@@ -86,7 +86,7 @@ spec:
         approval: librechat-oidc-approval-values
   artifacts:
     - {id: tooling, role: product, image: 'ghcr.io/neurwerk/k8s-stack-addon-librechat-tooling:0.1.10@sha256:016f19e08768c168b046ec9f6301b2045df75271c0a3571970700b1526883a3d'}
-    - {id: application, role: native, image: 'ghcr.io/librechat-ai/librechat:v0.8.9-rc1@sha256:26e3290c82002fd5e4d5e0fd8f7de4d2f2a430f12049d82190d1e4a80f2a3cb2'}
+    - {id: application, role: native, image: 'ghcr.io/librechat-ai/librechat-dev:bb99552a252732dc4f50f37eff037982c0a7e0ba@sha256:874285e33fa704b7803d0dc2eb08cc73c8bee04b3e1acc135dca6cc122dd62ff'}
     - {id: admin-panel, role: native, image: 'ghcr.io/clickhouse/librechat-admin-panel:1.0.0@sha256:f889fb4fcec19ef90203cce11d66e8f34223d512957666a6a7c8967efb22a2de'}
     - {id: meilisearch, role: native, image: 'docker.io/getmeili/meilisearch:v1.35.1@sha256:8b57fc3c7f46535ddef3828df1538465ac19d892eb57c9a10da6df0880bd5856'}
     - {id: valkey, role: native, image: 'docker.io/valkey/valkey:9.1.1-alpine@sha256:15568b9cb7eb67f4aed4de018c23f13d344e0e6437b31fe8fb8823dc81ebb3a9'}
