@@ -15,7 +15,7 @@ frontendLibrechat:
       model: ""
       gateway:
         enabled: false
-        # Exact HTTPS transcription URL and the gateway's IPv4 address for TCP/443 egress.
+        # Exact HTTPS transcription URL and its pinned IPv4 address for TCP/443.
         allowedUrl: ""
         egressIPv4: ""
       auth:

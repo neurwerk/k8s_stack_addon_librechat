@@ -201,6 +201,13 @@ class SharedConfigTests(unittest.TestCase):
         shared = render_chart("shared", extra_args=args).stdout
         name = "frontend-librechat-stt-gateway-key"
         deployment = resource(app, "Deployment", "frontend-librechat")
+        pod_spec = yaml.safe_load(deployment)["spec"]["template"]["spec"]
+        self.assertEqual(pod_spec["hostAliases"], [{"ip": gateway_ip, "hostnames": ["gateway.example.test"]}])
+        env = {entry["name"]: entry for entry in next(
+            container for container in pod_spec["containers"] if container["name"] == "librechat"
+        )["env"]}
+        for key in ("NO_PROXY", "no_proxy"):
+            self.assertEqual(env[key]["value"], "gateway.example.test:443")
         self.assertIn(f"reload: frontend-librechat-secret,{name}", deployment)
         self.assertIn(f"name: {name}\n                  key: apiKey\n                  optional: false", deployment)
         delivery = resource(shared, "ExternalSecret", name)

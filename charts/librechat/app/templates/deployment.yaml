@@ -1,4 +1,5 @@
 {{- $speech := include "librechat.speechEndpoints" . | fromYaml -}}
+{{- $gatewayStt := and (hasKey $speech "stt") (get (default dict .Values.frontendLibrechat.speech.stt.gateway) "enabled") -}}
 {{- $reloadSecrets := list "frontend-librechat-secret" -}}
 {{- range $speech -}}
 {{- with .credential -}}
@@ -32,6 +33,11 @@ spec:
       serviceAccountName: {{ include "frontend-librechat.serviceAccountName" . }}
       automountServiceAccountToken: false
       enableServiceLinks: false
+      {{- if $gatewayStt }}
+      hostAliases:
+        - ip: {{ $speech.stt.egressIPv4 | quote }}
+          hostnames: [{{ $speech.stt.host | quote }}]
+      {{- end }}
       terminationGracePeriodSeconds: 60
       securityContext:
         runAsNonRoot: true
@@ -138,6 +144,13 @@ spec:
               value: {{ .Values.frontendLibrechat.app.service.port | quote }}
             - name: NODE_ENV
               value: production
+            {{- if $gatewayStt }}
+            # Keep gateway STT on the pod's pinned address even when a proxy is configured.
+            - name: NO_PROXY
+              value: {{ printf "%s:%v" $speech.stt.host $speech.stt.port | quote }}
+            - name: no_proxy
+              value: {{ printf "%s:%v" $speech.stt.host $speech.stt.port | quote }}
+            {{- end }}
             {{- with .Values.frontendLibrechat.app.customFooter }}
             - name: CUSTOM_FOOTER
               value: {{ . | quote }}

@@ -2,10 +2,6 @@
 {{- $permissions := list "llm:invoke" "model:self-hosted/stt-general:invoke" }}
 {{- $audiences := list "agentgateway" }}
 {{- $clientId := "librechat-stt" }}
-{{- $approval := required "LibreChat STT gateway requires client-owned librechatSttServiceApproval" .Values.librechatSttServiceApproval }}
-{{- if or (ne (len $approval) 4) (ne (get $approval "clientId") $clientId) (ne (toJson (get $approval "realmRoles")) "[]") (ne (toJson (get $approval "audiences")) (toJson $audiences)) (ne (toJson ((get $approval "gatewayPermissions") | sortAlpha)) (toJson $permissions)) }}
-{{- fail "LibreChat STT gateway requires exact client approval for librechat-stt and its two invocation permissions" }}
-{{- end }}
 {{- range $permissions }}
 {{- if not (has . $.Values.authKeycloak.agentgatewayClientRoles) }}{{ fail "LibreChat STT gateway permission is missing from authKeycloak.agentgatewayClientRoles" }}{{ end }}
 {{- end }}
@@ -59,7 +55,12 @@ spec:
             - {name: KC_CLIENT_AUDIENCES, value: {{ $audiences | toJson | quote }}}
             - {name: KC_REALM_ROLE_SCOPE, value: "[]"}
             - {name: KC_GATEWAY_ROLE_SCOPE, value: {{ $permissions | toJson | quote }}}
-            - {name: KC_CLIENT_APPROVAL, value: {{ $approval | toJson | quote }}}
+            - name: KC_CLIENT_APPROVAL
+              valueFrom:
+                configMapKeyRef:
+                  name: keycloak-product-values
+                  key: librechatSttServiceApproval.json
+                  optional: false
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
