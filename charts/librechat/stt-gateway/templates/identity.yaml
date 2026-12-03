@@ -1,0 +1,86 @@
+{{- if and .Values.frontendLibrechat.speech.stt.gateway.enabled (eq .Values.stage "identity") }}
+{{- $permissions := list "llm:invoke" "model:self-hosted/stt-general:invoke" }}
+{{- $audiences := list "agentgateway" }}
+{{- $clientId := "librechat-stt" }}
+{{- range $permissions }}
+{{- if not (has . $.Values.authKeycloak.agentgatewayClientRoles) }}{{ fail "LibreChat STT gateway permission is missing from authKeycloak.agentgatewayClientRoles" }}{{ end }}
+{{- end }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: librechat-stt-oidc
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  backoffLimit: 3
+  ttlSecondsAfterFinished: 86400
+  activeDeadlineSeconds: 600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: librechat-stt-oidc
+        app.kubernetes.io/component: configuration
+    spec:
+      automountServiceAccountToken: false
+      restartPolicy: OnFailure
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: configure
+          image: {{ .Values.k8sTools.image | quote }}
+          command: [upsert-scoped-service-client]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {cpu: 200m, memory: 256Mi}
+          env:
+            - {name: KC_INTERNAL_URL, value: "http://auth-keycloak-keycloak-service.auth-keycloak.svc.cluster.local"}
+            - {name: KC_ADMIN_USER, value: {{ required "authKeycloak.adminUser is required" .Values.authKeycloak.adminUser | quote }}}
+            - name: KC_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: auth-keycloak-secret, key: adminPassword}
+            - {name: KC_REALM, value: {{ required "authKeycloak.realm is required" .Values.authKeycloak.realm | quote }}}
+            - {name: KC_CLIENT_ID, value: {{ $clientId | quote }}}
+            - name: KC_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef: {name: librechat-stt-oidc, key: clientSecret}
+            - {name: KC_CLIENT_AUDIENCES, value: {{ $audiences | toJson | quote }}}
+            - {name: KC_REALM_ROLE_SCOPE, value: "[]"}
+            - {name: KC_GATEWAY_ROLE_SCOPE, value: {{ $permissions | toJson | quote }}}
+            - name: KC_CLIENT_APPROVAL
+              valueFrom:
+                configMapKeyRef:
+                  name: keycloak-product-values
+                  key: librechatSttServiceApproval.json
+                  optional: false
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: librechat-stt-oidc
+  namespace: {{ .Release.Namespace }}
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: librechat-stt-oidc}
+  policyTypes: [Ingress, Egress]
+  ingress: []
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: kube-system}
+          podSelector:
+            matchLabels: {k8s-app: kube-dns}
+      ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
+    - to:
+        - podSelector:
+            matchLabels: {app: auth-keycloak-keycloak-app}
+      ports: [{port: 8080, protocol: TCP}]
+{{- end }}

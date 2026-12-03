@@ -1,0 +1,32 @@
+{{- $enabled := .Values.frontendLibrechat.speech.stt.gateway.enabled -}}
+{{- if not (kindIs "bool" $enabled) }}{{ fail "frontendLibrechat.speech.stt.gateway.enabled must be boolean" }}{{ end -}}
+{{- if and $enabled (eq .Values.stage "registration") }}
+{{- $permissions := list "llm:invoke" "model:self-hosted/stt-general:invoke" }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: librechat-stt-grant
+  namespace: {{ .Release.Namespace }}
+  labels:
+    reconcile.fluxcd.io/watch: Enabled
+data:
+  grant.json: {{ dict "version" 2 "id" "librechat-stt" "name" "librechat-stt" "principal" (dict "kind" "service_account" "client_id" "librechat-stt") "permissions" $permissions | toJson | quote }}
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: librechat-stt-verifier
+  namespace: {{ .Release.Namespace }}
+spec:
+  refreshInterval: 1h
+  secretStoreRef: {kind: SecretStore, name: auth-keycloak-api-key-bridge-openbao-secret-store}
+  target:
+    name: librechat-stt-verifier
+    creationPolicy: Owner
+    deletionPolicy: Retain
+  data:
+    - secretKey: apiKeySha256
+      remoteRef:
+        key: addons/librechat/gateway/stt/verifier
+        property: apiKeySha256
+{{- end }}

@@ -37,10 +37,10 @@ spec:
           protocol: TCP
   egress:
     {{- range $speech }}
-    {{- if .local }}
+    {{- if .egressIPv4 }}
     - to:
         - ipBlock:
-            cidr: {{ printf "%s/32" .host }}
+            cidr: {{ printf "%s/32" .egressIPv4 }}
       ports:
         - port: {{ .port }}
           protocol: TCP

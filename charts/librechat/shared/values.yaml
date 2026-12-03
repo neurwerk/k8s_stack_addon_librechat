@@ -50,10 +50,16 @@ frontendLibrechat:
       # Seconds after transcription; -1 disables automatic sending.
       autoSendText: -1
       provider: openai-compatible
-      # Full HTTP(S) URL: canonical RFC1918 IPv4, explicit port and API path.
+      # Full HTTP(S) URL: direct RFC1918 address with explicit port, or the approved gateway URL.
       url: ""
       model: ""
+      gateway:
+        enabled: false
+        # Exact HTTPS transcription URL and its pinned IPv4 address for TCP/443.
+        allowedUrl: ""
+        egressIPv4: ""
       auth:
+        # Direct provider authentication only; gateway mode always uses a managed platform key.
         enabled: false
     tts:
       enabled: false

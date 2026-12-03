@@ -1,0 +1,27 @@
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: keycloak-librechat-stt
+  namespace: auth-keycloak
+spec:
+  interval: 5m
+  timeout: 15m
+  dependsOn:
+    - {name: librechat-stt-identity-secret}
+    - {name: keycloak-agentgateway-oidc}
+  install:
+    strategy: {name: RetryOnFailure, retryInterval: 1m}
+  upgrade:
+    strategy: {name: RetryOnFailure, retryInterval: 1m}
+  chart:
+    spec:
+      chart: ./charts/librechat/stt-gateway
+      sourceRef: {kind: GitRepository, name: librechat-addon, namespace: flux-system}
+  valuesFrom:
+    - {kind: ConfigMap, name: auth-keycloak-app-defaults}
+    - {kind: ConfigMap, name: client-values}
+    - {kind: ConfigMap, name: keycloak-product-values}
+  values:
+    stage: identity
+    k8sTools:
+      image: ghcr.io/neurwerk/k8s-stack-tooling:0.18.3@sha256:fa30429bb143f0176867741dcf55eae422d69157b5f033e9d007745dd3639d79

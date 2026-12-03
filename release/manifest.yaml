@@ -3,7 +3,7 @@ kind: AddonRelease
 metadata:
   name: librechat
 spec:
-  version: 0.1.15
+  version: 0.1.16
   status: ready
   sourceName: librechat-addon
   configurationKey: frontendLibrechat
@@ -12,6 +12,7 @@ spec:
     - {kind: ConfigMap, namespace: auth-keycloak, name: client-values, owner: client}
     - {kind: ConfigMap, namespace: auth-keycloak, name: keycloak-product-values, owner: client}
     - {kind: ConfigMap, namespace: auth-keycloak, name: librechat-oidc-approval-values, owner: client}
+    - {kind: ConfigMap, namespace: auth-keycloak-api-key-bridge, name: client-values, owner: client}
     - {kind: ConfigMap, namespace: frontend-librechat, name: client-values, owner: client}
     - {kind: ConfigMap, namespace: frontend-librechat, name: librechat-product-values, owner: client}
     - {kind: ConfigMap, namespace: frontend-librechat, name: librechat-agentgateway-model-values, owner: client}
@@ -64,6 +65,7 @@ spec:
     credentials: retain
   features:
     stt-auth: false
+    stt-gateway: false
     tts-auth: false
   databases:
     - id: documentdb
@@ -84,6 +86,13 @@ spec:
         namespace: auth-keycloak
         settings: librechat-oidc-settings
         approval: librechat-oidc-approval-values
+    - id: stt-gateway
+      mode: service
+      clientId: librechat-stt
+      secret: {record: stt-gateway-oidc, field: clientSecret}
+      gatewayPermissions: ["llm:invoke", "model:self-hosted/stt-general:invoke"]
+      audiences: [agentgateway]
+      when: stt-gateway
   artifacts:
     - {id: tooling, role: product, image: 'ghcr.io/neurwerk/k8s-stack-addon-librechat-tooling:0.1.11@sha256:b76f4a28bda25a9f86e32226e891e0502be919843109094ccb3a12263bce1002'}
     - {id: application, role: native, image: 'ghcr.io/librechat-ai/librechat-dev:bb99552a252732dc4f50f37eff037982c0a7e0ba@sha256:874285e33fa704b7803d0dc2eb08cc73c8bee04b3e1acc135dca6cc122dd62ff'}
@@ -105,6 +114,7 @@ spec:
     - {artifact: database-provisioner, package: database, kind: HelmRelease, namespace: infra-postgres-operations, name: librechat-documentdb, container: provision}
     - {artifact: shared-provisioner, package: access, kind: HelmRelease, namespace: auth-keycloak, name: keycloak-librechat-access, container: reconcile}
     - {artifact: browser-provisioner, package: oidc, kind: HelmRelease, namespace: auth-keycloak, name: keycloak-librechat-oidc, container: configure}
+    - {artifact: browser-provisioner, package: oidc, kind: HelmRelease, namespace: auth-keycloak, name: keycloak-librechat-stt, container: configure, optional: true}
   setup:
     records:
       - id: runtime
@@ -159,6 +169,27 @@ spec:
           ttsApiKey:
             when: tts-auth
             supplied: {group: tts, key: apiKey}
+      - id: stt-gateway-oidc
+        path: addons/librechat/gateway/stt/oidc
+        when: stt-gateway
+        fields:
+          clientSecret:
+            generate: {encoding: base64url, bytes: 32}
+            validation: {format: base64url, minLength: 43, maxLength: 43}
+      - id: stt-gateway-key
+        path: addons/librechat/gateway/stt/key
+        when: stt-gateway
+        fields:
+          apiKey:
+            generate: {encoding: base64url, bytes: 32}
+            validation: {format: base64url, minLength: 43, maxLength: 43}
+      - id: stt-gateway-verifier
+        path: addons/librechat/gateway/stt/verifier
+        when: stt-gateway
+        fields:
+          apiKeySha256:
+            sha256: {record: stt-gateway-key, field: apiKey}
+            validation: {format: sha256, minLength: 64, maxLength: 64}
     inputGroups:
       - id: stt
         when: stt-auth
@@ -173,7 +204,7 @@ spec:
         namespace: frontend-librechat
         serviceAccount: frontend-librechat-external-secrets
         audience: openbao
-        records: [runtime, database, oidc, speech]
+        records: [runtime, database, oidc, speech, stt-gateway-key]
       - role: infra-postgres-operations
         namespace: infra-postgres-operations
         serviceAccount: infra-postgres-operations-external-secrets
@@ -183,7 +214,13 @@ spec:
         namespace: auth-keycloak
         serviceAccount: auth-keycloak-external-secrets
         audience: openbao
-        records: [oidc]
+        records: [oidc, stt-gateway-oidc]
+      - role: auth-keycloak-api-key-bridge
+        namespace: auth-keycloak-api-key-bridge
+        serviceAccount: auth-keycloak-api-key-bridge-external-secrets
+        audience: openbao
+        records: [stt-gateway-verifier]
+        when: stt-gateway
     deliveries:
       - {namespace: frontend-librechat, name: frontend-librechat-runtime-secret, secretStore: frontend-librechat-openbao-secret-store, targetSecret: frontend-librechat-secret, records: [runtime, database, oidc]}
       - {namespace: frontend-librechat, name: frontend-librechat-admin-panel-secret, secretStore: frontend-librechat-openbao-secret-store, targetSecret: frontend-librechat-admin-panel-secret, records: [runtime]}
@@ -191,4 +228,7 @@ spec:
       - {namespace: auth-keycloak, name: librechat-oidc-secret, secretStore: auth-keycloak-openbao-secret-store, targetSecret: librechat-oidc-secret, records: [oidc]}
       - {namespace: frontend-librechat, name: frontend-librechat-stt-secret, secretStore: frontend-librechat-openbao-secret-store, targetSecret: frontend-librechat-stt-secret, records: [speech], when: stt-auth}
       - {namespace: frontend-librechat, name: frontend-librechat-tts-secret, secretStore: frontend-librechat-openbao-secret-store, targetSecret: frontend-librechat-tts-secret, records: [speech], when: tts-auth}
+      - {namespace: frontend-librechat, name: frontend-librechat-stt-gateway-key, secretStore: frontend-librechat-openbao-secret-store, targetSecret: frontend-librechat-stt-gateway-key, records: [stt-gateway-key], when: stt-gateway}
+      - {namespace: auth-keycloak, name: librechat-stt-oidc, secretStore: auth-keycloak-openbao-secret-store, targetSecret: librechat-stt-oidc, records: [stt-gateway-oidc], when: stt-gateway}
+      - {namespace: auth-keycloak-api-key-bridge, name: librechat-stt-verifier, secretStore: auth-keycloak-api-key-bridge-openbao-secret-store, targetSecret: librechat-stt-verifier, records: [stt-gateway-verifier], when: stt-gateway}
     handover: []

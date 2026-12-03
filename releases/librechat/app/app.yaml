@@ -28,6 +28,10 @@ spec:
       namespace: auth-keycloak
     - name: keycloak-librechat-oidc
       namespace: auth-keycloak
+    - name: keycloak-librechat-stt
+      namespace: auth-keycloak
+    - name: librechat-stt-registration
+      namespace: auth-keycloak-api-key-bridge
     - name: keycloak-realm-roles
       namespace: auth-keycloak
     - name: agentgateway

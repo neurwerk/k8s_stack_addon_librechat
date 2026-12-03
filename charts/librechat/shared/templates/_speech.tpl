@@ -31,9 +31,29 @@
     {{- $octet := "(0|[1-9][0-9]?|1[0-9]{2}|2[0-4][0-9]|25[0-5])" -}}
     {{- $ipv4 := printf "%s\\.%s\\.%s\\.%s" $octet $octet $octet $octet -}}
     {{- $local := regexMatch (printf "^https?://%s:[1-9][0-9]{0,4}/[A-Za-z0-9._~/-]+$" $ipv4) $url -}}
-    {{- $external := and (eq $direction "tts") $settings.allowExternal (regexMatch "^https://([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}(:443)?/[A-Za-z0-9._~/-]+$" $url) -}}
-    {{- if not (or $local $external) -}}
-      {{- fail (printf "%s.url must be a literal RFC1918 HTTP(S) URL with explicit port and full API path; only approved external TTS may use a DNS HTTPS:443 URL (no credentials, query, fragment or substitutions)" $field) -}}
+    {{- $httpsHost := `https://([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}(:443)?` -}}
+    {{- $external := and (eq $direction "tts") $settings.allowExternal (regexMatch (printf "^%s/[A-Za-z0-9._~/-]+$" $httpsHost) $url) -}}
+    {{- $gateway := default dict $settings.gateway -}}
+    {{- $gatewayConfigured := and (eq $direction "stt") $gateway.enabled -}}
+    {{- if not (or $local $external $gatewayConfigured) -}}
+      {{- fail (printf "%s.url must be a literal RFC1918 HTTP(S) URL with explicit port and full API path, or an approved DNS HTTPS:443 endpoint" $field) -}}
+    {{- end -}}
+    {{- $egressIPv4 := "" -}}
+    {{- $credential := dict -}}
+    {{- if $gatewayConfigured -}}
+      {{- if not (and (eq $url $gateway.allowedUrl) (regexMatch (printf "^%s/([A-Za-z0-9_-]+/)*audio/transcriptions$" $httpsHost) $url)) -}}
+        {{- fail (printf "%s.url must exactly match gateway.allowedUrl and be a DNS HTTPS:443 audio/transcriptions endpoint" $field) -}}
+      {{- end -}}
+      {{- if not (regexMatch (printf "^%s$" $ipv4) (default "" $gateway.egressIPv4)) -}}
+        {{- fail (printf "%s.gateway.egressIPv4 must be the gateway's exact IPv4 address" $field) -}}
+      {{- end -}}
+      {{- if or $settings.auth.enabled (ne $settings.model "self-hosted/stt-general") -}}
+        {{- fail (printf "%s gateway requires model self-hosted/stt-general and auth.enabled=false (direct provider auth)" $field) -}}
+      {{- end -}}
+      {{- $egressIPv4 = $gateway.egressIPv4 -}}
+      {{- $credential = dict "secret" "frontend-librechat-stt-gateway-key" "key" "apiKey" "env" "LIBRECHAT_STT_GATEWAY_API_KEY" -}}
+    {{- else if $settings.auth.enabled -}}
+      {{- $credential = dict "secret" (printf "frontend-librechat-%s-secret" $direction) "key" (printf "%sApiKey" $direction) "env" (printf "LIBRECHAT_%s_API_KEY" (upper $direction)) -}}
     {{- end -}}
     {{- $parsed := urlParse $url -}}
     {{- $parts := splitList ":" $parsed.host -}}
@@ -44,8 +64,9 @@
       {{- if or (gt $port 65535) (not (regexMatch "^(10\\.|172\\.(1[6-9]|2[0-9]|3[01])\\.|192\\.168\\.)" $host)) -}}
         {{- fail (printf "%s.url requires RFC1918 IPv4 and port 1-65535" $field) -}}
       {{- end -}}
+      {{- $egressIPv4 = $host -}}
     {{- end -}}
-    {{- $_ := set $endpoints $direction (dict "host" $host "port" $port "local" $local "settings" $settings) -}}
+    {{- $_ := set $endpoints $direction (dict "host" $host "port" $port "egressIPv4" $egressIPv4 "settings" $settings "credential" $credential) -}}
   {{- end -}}
 {{- end -}}
 {{- toYaml $endpoints -}}
