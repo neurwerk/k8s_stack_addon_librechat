@@ -4,6 +4,7 @@ resources:
   - runtime.yaml
   - oidc.yaml
   - database.yaml
+  - stt-gateway.yaml
   - ../app/shared.yaml
 generatorOptions:
   disableNameSuffixHash: true

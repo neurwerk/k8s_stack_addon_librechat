@@ -1,8 +1,8 @@
 {{- $speech := include "librechat.speechEndpoints" . | fromYaml -}}
 {{- $reloadSecrets := list "frontend-librechat-secret" -}}
-{{- range $direction, $endpoint := $speech -}}
-{{- if $endpoint.settings.auth.enabled -}}
-{{- $reloadSecrets = append $reloadSecrets (printf "frontend-librechat-%s-secret" $direction) -}}
+{{- range $speech -}}
+{{- with .credential -}}
+{{- $reloadSecrets = append $reloadSecrets .secret -}}
 {{- end -}}
 {{- end -}}
 apiVersion: apps/v1
@@ -142,13 +142,13 @@ spec:
             - name: CUSTOM_FOOTER
               value: {{ . | quote }}
             {{- end }}
-            {{- range $direction, $endpoint := $speech }}
-            {{- if $endpoint.settings.auth.enabled }}
-            - name: LIBRECHAT_{{ upper $direction }}_API_KEY
+            {{- range $speech }}
+            {{- with .credential }}
+            - name: {{ .env }}
               valueFrom:
                 secretKeyRef:
-                  name: frontend-librechat-{{ $direction }}-secret
-                  key: {{ $direction }}ApiKey
+                  name: {{ .secret }}
+                  key: {{ .key }}
                   optional: false
             {{- end }}
             {{- end }}

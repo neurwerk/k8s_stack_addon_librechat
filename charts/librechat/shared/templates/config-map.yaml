@@ -96,15 +96,15 @@ data:
     speech:
       {{- range $direction, $endpoint := $speech }}
       {{ $direction }}:
-        {{- if $endpoint.local }}
+        {{- if $endpoint.egressIPv4 }}
         allowedAddresses:
           - {{ printf "%s:%d" $endpoint.host (int $endpoint.port) | quote }}
         {{- end }}
         openai:
           url: {{ $endpoint.settings.url | quote }}
           model: {{ $endpoint.settings.model | quote }}
-          {{- if $endpoint.settings.auth.enabled }}
-          apiKey: {{ printf "${LIBRECHAT_%s_API_KEY}" (upper $direction) | quote }}
+          {{- with $endpoint.credential }}
+          apiKey: {{ printf "${%s}" .env | quote }}
           {{- else }}
           apiKey: ""
           {{- end }}
