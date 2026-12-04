@@ -52,7 +52,7 @@ app.kubernetes.io/component: shared
 {{- end -}}
 {{- range $model := $clientModels -}}
 {{- $group := $model.group | default (printf "Remote-%s" ($model.provider | default "Custom")) -}}
-{{- if $model.local }}{{- $group = "Local" }}{{- end -}}
+{{- if $model.local }}{{- $group = "self-hosted" }}{{- end -}}
 {{- $spec := dict "name" $model.name "label" ($model.label | default $model.name) "group" $group "preset" (dict "endpoint" "AgentGateway" "model" $model.name) -}}
 {{- if eq $model.name $defaultModel }}{{- $_ := set $spec "default" true }}{{- end -}}
 {{- $specs = append $specs $spec -}}
@@ -79,7 +79,8 @@ app.kubernetes.io/component: shared
 {{- range $model := $binding.models | default list -}}
 {{- $selected = append $selected $model.name -}}
 {{- if not (hasKey $effectiveNames $model.name) -}}
-{{- $spec := dict "name" $model.name "label" ($model.displayName | default $model.name) "group" (printf "Gateway-%s" $binding.id) "preset" (dict "endpoint" $endpointName "model" $model.name) -}}
+{{- $specGroup := ternary "self-hosted" (printf "Gateway-%s" $binding.id) (eq $group "self-hosted-api-providers") -}}
+{{- $spec := dict "name" $model.name "label" ($model.displayName | default $model.name) "group" $specGroup "preset" (dict "endpoint" $endpointName "model" $model.name) -}}
 {{- if eq $model.name $defaultModel }}{{ $_ := set $spec "default" true }}{{ end -}}
 {{- $specs = append $specs $spec -}}{{- $names = append $names $model.name -}}
 {{- $_ := set $effectiveNames $model.name true -}}

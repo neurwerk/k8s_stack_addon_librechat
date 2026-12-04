@@ -70,6 +70,10 @@ class CatalogOwnershipTests(unittest.TestCase):
             self.assertNotIn("X-Neurwerk-Credential-Mode", headers)
             self.assertEqual(endpoints[endpoint]["apiKey"], "unused")
         specs = {spec["name"]: spec for spec in config["modelSpecs"]["list"]}
+        self.assertEqual(
+            {name: specs[name]["group"] for name in ("local/chat", "hosted/chat", "remote/example/model")},
+            {"local/chat": "self-hosted", "hosted/chat": "self-hosted", "remote/example/model": "Remote-OpenAI"},
+        )
         self.assertTrue(specs["remote/example/model"]["default"])
         self.assertEqual(specs["local/chat"]["preset"]["endpoint"], "AgentGateway-local")
         values["frontendLibrechat"]["agentGateway"]["defaultModel"] = "local/chat"
