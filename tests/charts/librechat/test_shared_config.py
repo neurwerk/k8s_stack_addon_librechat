@@ -182,6 +182,68 @@ class SharedConfigTests(unittest.TestCase):
         gateway_url = "https://gateway.example.test/bindings/transcription/v1/audio/transcriptions"
         gateway_ip = "192.0.2.10"
         prefix = "frontendLibrechat.speech.stt"
+        direct_args = (
+            "--set", f"{prefix}.enabled=true,{prefix}.auth.enabled=true",
+            "--set-string", f"{prefix}.url=http://10.20.30.40:8000/v1/audio/transcriptions",
+            "--set-string", f"{prefix}.model=speech-model",
+        )
+        prepare_args = (*direct_args, "--set", f"{prefix}.gateway.prepare=true")
+        self.assertEqual(render_librechat_config(*prepare_args), render_librechat_config(*direct_args))
+        direct_app = render_chart("app", extra_args=direct_args).stdout
+        prepared_app = render_chart("app", extra_args=prepare_args).stdout
+        for kind, name in (
+            ("Deployment", "frontend-librechat"),
+            ("NetworkPolicy", "frontend-librechat-network-policy"),
+        ):
+            self.assertEqual(resource(prepared_app, kind, name), resource(direct_app, kind, name))
+        prepared_shared = render_chart("shared", extra_args=prepare_args).stdout
+        direct_shared = render_chart("shared", extra_args=direct_args).stdout
+        self.assertEqual(
+            yaml.safe_load(resource(prepared_shared, "ExternalSecret", "frontend-librechat-stt-secret")),
+            yaml.safe_load(resource(direct_shared, "ExternalSecret", "frontend-librechat-stt-secret")),
+        )
+        oidc_secret = render_chart(
+            "stt-gateway", namespace="auth-keycloak",
+            extra_args=(*prepare_args, "--set", "stage=identity-secret"),
+        ).stdout
+        registration = render_chart(
+            "stt-gateway", namespace="auth-keycloak-api-key-bridge",
+            extra_args=(*prepare_args, "--set", "stage=registration"),
+        ).stdout
+        for manifest, name, suffix, field in (
+            (prepared_shared, "frontend-librechat-stt-gateway-key", "key", "apiKey"),
+            (oidc_secret, "librechat-stt-oidc", "oidc", "clientSecret"),
+            (registration, "librechat-stt-verifier", "verifier", "apiKeySha256"),
+        ):
+            delivery = yaml.safe_load(resource(manifest, "ExternalSecret", name))
+            self.assertEqual(delivery["spec"]["data"], [{
+                "secretKey": field,
+                "remoteRef": {"key": f"addons/librechat/gateway/stt/{suffix}", "property": field},
+            }])
+        grant = yaml.safe_load(resource(registration, "ConfigMap", "librechat-stt-grant"))
+        permissions = ["llm:invoke", "model:self-hosted/stt-general:invoke"]
+        self.assertEqual(yaml.safe_load(grant["data"]["grant.json"]), {
+            "version": 2, "id": "librechat-stt", "name": "librechat-stt",
+            "principal": {"kind": "service_account", "client_id": "librechat-stt"},
+            "permissions": permissions,
+        })
+        identity = render_chart(
+            "stt-gateway", namespace="auth-keycloak", extra_args=(
+                *prepare_args, "--set", "stage=identity",
+                "--set-string", f"authKeycloak.agentgatewayClientRoles={{{','.join(permissions)}}}",
+            ),
+        ).stdout
+        job = yaml.safe_load(resource(identity, "Job", "librechat-stt-oidc"))
+        env = {
+            item["name"]: item
+            for item in job["spec"]["template"]["spec"]["containers"][0]["env"]
+        }
+        self.assertEqual(yaml.safe_load(env["KC_GATEWAY_ROLE_SCOPE"]["value"]), permissions)
+        self.assertEqual(env["KC_CLIENT_APPROVAL"]["valueFrom"]["configMapKeyRef"], {
+            "name": "keycloak-product-values", "key": "librechatSttServiceApproval.json",
+            "optional": False,
+        })
+
         args = (
             "--set", f"{prefix}.enabled=true,{prefix}.gateway.enabled=true",
             "--set-string", f"{prefix}.url={gateway_url},{prefix}.gateway.allowedUrl={gateway_url}",

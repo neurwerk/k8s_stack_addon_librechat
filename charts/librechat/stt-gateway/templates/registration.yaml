@@ -1,6 +1,7 @@
-{{- $enabled := .Values.frontendLibrechat.speech.stt.gateway.enabled -}}
-{{- if not (kindIs "bool" $enabled) }}{{ fail "frontendLibrechat.speech.stt.gateway.enabled must be boolean" }}{{ end -}}
-{{- if and $enabled (eq .Values.stage "registration") }}
+{{- $gateway := .Values.frontendLibrechat.speech.stt.gateway -}}
+{{- if not (kindIs "bool" $gateway.enabled) }}{{ fail "frontendLibrechat.speech.stt.gateway.enabled must be boolean" }}{{ end -}}
+{{- if not (kindIs "bool" $gateway.prepare) }}{{ fail "frontendLibrechat.speech.stt.gateway.prepare must be boolean" }}{{ end -}}
+{{- if and (or $gateway.enabled $gateway.prepare) (eq .Values.stage "registration") }}
 {{- $permissions := list "llm:invoke" "model:self-hosted/stt-general:invoke" }}
 apiVersion: v1
 kind: ConfigMap

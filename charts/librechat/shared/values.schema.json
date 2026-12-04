@@ -53,7 +53,8 @@
             "then": {"properties": {"autoTranscribeAudio": {"type": "boolean"}}}
           }], "properties": {
             "gateway": {"type": "object", "properties": {
-              "enabled": {"type": "boolean"}, "allowedUrl": {"type": "string"}, "egressIPv4": {"type": "string"}
+              "enabled": {"type": "boolean"}, "prepare": {"type": "boolean", "default": false},
+              "allowedUrl": {"type": "string"}, "egressIPv4": {"type": "string"}
             }}
           }},
           "tts": {"allOf": [{"$ref": "#/definitions/speech"}], "properties": {"allowExternal": {"type": "boolean"}}}
