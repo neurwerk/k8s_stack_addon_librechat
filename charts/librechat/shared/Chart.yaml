@@ -2,7 +2,7 @@ apiVersion: v2
 name: frontend-librechat-shared
 description: Shared runtime configuration and credentials for LibreChat components
 type: application
-version: 3.0.9
+version: 3.0.10
 appVersion: "v0.8.9-dev.bb99552"
 annotations:
   source.commit: bb99552a252732dc4f50f37eff037982c0a7e0ba

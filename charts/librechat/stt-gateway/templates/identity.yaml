@@ -1,4 +1,5 @@
-{{- if and .Values.frontendLibrechat.speech.stt.gateway.enabled (eq .Values.stage "identity") }}
+{{- $gateway := .Values.frontendLibrechat.speech.stt.gateway -}}
+{{- if and (or $gateway.enabled $gateway.prepare) (eq .Values.stage "identity") }}
 {{- $permissions := list "llm:invoke" "model:self-hosted/stt-general:invoke" }}
 {{- $audiences := list "agentgateway" }}
 {{- $clientId := "librechat-stt" }}
