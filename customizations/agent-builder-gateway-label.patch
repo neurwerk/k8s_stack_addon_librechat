@@ -1,0 +1,35 @@
+Upstream-commit: bb99552a252732dc4f50f37eff037982c0a7e0ba
+
+Display a friendly provider name while keeping the saved endpoint key.
+
+diff --git a/client/src/utils/forms.spec.tsx b/client/src/utils/forms.spec.tsx
+index a36f108e87..0d974bb291 100644
+--- a/client/src/utils/forms.spec.tsx
++++ b/client/src/utils/forms.spec.tsx
+@@ -2,5 +2,14 @@ import React from 'react';
+ import type { Agent } from 'librechat-data-provider';
+-import { getDefaultAgentFormValues, processAgentOption } from './forms';
+-
++import { createProviderOption, getDefaultAgentFormValues, processAgentOption } from './forms';
++
++describe('createProviderOption', () => {
++  it('labels the self-hosted gateway without changing a saved provider key', () => {
++    expect(createProviderOption('AgentGateway-local')).toEqual({
++      label: 'AgentGateway Self-hosted',
++      value: 'AgentGateway-local',
++    });
++  });
++});
++
+ describe('getDefaultAgentFormValues', () => {
+   it('uses the scalable user workspace by default', () => {
+diff --git a/packages/data-provider/src/config.ts b/packages/data-provider/src/config.ts
+index 74fc28c024..0b9379d61c 100644
+--- a/packages/data-provider/src/config.ts
++++ b/packages/data-provider/src/config.ts
+@@ -5742,4 +5742,5 @@ export const alternateName = {
+   [KnownEndpoints.xai]: 'xAI',
+   [KnownEndpoints.vercel]: 'Vercel',
+   [KnownEndpoints.helicone]: 'Helicone',
++  'AgentGateway-local': 'AgentGateway Self-hosted',
+ };
