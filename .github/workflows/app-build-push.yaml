@@ -1,0 +1,121 @@
+name: Publish LibreChat Application
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: librechat-app-publication
+  cancel-in-progress: false
+
+env:
+  IMAGE_NAME: ghcr.io/neurwerk/k8s-stack-addon-librechat-app
+  VERSION: 0.8.9-dev.bb99552-neurwerk.1
+  ADDON_SOURCE: a07a6d05ea2e2a80854b8cb996ece7697e9c6aba
+  UPSTREAM_SOURCE: bb99552a252732dc4f50f37eff037982c0a7e0ba
+  PATCH_SHA256: 3998ec9faa045fb8e8f87873563e1cc847190b5234e3eb4ac27a07cb5ceb9228
+
+jobs:
+  publish:
+    if: github.repository == 'neurwerk/k8s_stack_addon_librechat' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions: {contents: read, packages: write}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - name: Build from the reviewed downstream patch and pinned upstream
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor "$ADDON_SOURCE" "$GITHUB_SHA"
+          scratch="$(mktemp -d "$RUNNER_TEMP/librechat.XXXXXX")"
+          echo "LIBRECHAT_BUILD=$scratch" >> "$GITHUB_ENV"
+          git show "$ADDON_SOURCE:customizations/agent-builder-gateway-label.patch" > "$scratch/label.patch"
+          git show "$ADDON_SOURCE:tooling/src/librechat_tooling/payloads/provision-permissions.cjs" > "$scratch/provision-permissions.cjs"
+          printf '%s  %s\n' "$PATCH_SHA256" "$scratch/label.patch" | sha256sum --check
+          git init --quiet "$scratch/upstream"
+          cd "$scratch/upstream"
+          git fetch --no-tags --depth=1 https://github.com/LibreChat-AI/LibreChat.git "$UPSTREAM_SOURCE"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$UPSTREAM_SOURCE"
+          git apply --check "$scratch/label.patch"
+          git apply "$scratch/label.patch"
+          # Keep upstream build steps and lockfile; pin both base images to amd64 manifests.
+          sed \
+            -e 's|^FROM docker.io/library/node:24.22.3-alpine AS node$|FROM docker.io/library/node:24.22.3-alpine@sha256:d8d97e479cdc64f052f81f129362168717c59783ade8dcc1abd22e1cca8dbd7c AS node|' \
+            -e 's|^COPY --from=ghcr.io/astral-sh/uv:0.9.5-python3.12-alpine |COPY --from=ghcr.io/astral-sh/uv:0.9.5-python3.12-alpine@sha256:6fa7a02b32e5d3416e0e58a3e8d4dcdcf9fce35ea388067270e70d6c9fc613ce |' \
+            Dockerfile > "$scratch/Dockerfile"
+          test "$(grep -c '@sha256:' "$scratch/Dockerfile")" -eq 2
+          docker buildx build --platform linux/amd64 --target node --load \
+            --file "$scratch/Dockerfile" --tag "$IMAGE_NAME:$VERSION" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$ADDON_SOURCE" \
+            --label "org.opencontainers.image.version=$VERSION" \
+            --label "com.neurwerk.librechat.upstream-revision=$UPSTREAM_SOURCE" \
+            --label "com.neurwerk.librechat.patch-sha256=$PATCH_SHA256" .
+      - name: Exercise the permission hook in the application image
+        run: |
+          set -euo pipefail
+          network=librechat-permission-check
+          docker network create --internal "$network"
+          cleanup() {
+            docker rm -f librechat-check-db librechat-check-cache >/dev/null 2>&1 || true
+            docker network rm "$network" >/dev/null
+          }
+          trap cleanup EXIT
+          docker run --detach --name librechat-check-db --network "$network" \
+            docker.io/library/mongo:8.0.20@sha256:972a9fa5d0f06418faa85d3f831ebba14e203a55dee5cd2dbcaf09490d2eff31
+          docker run --detach --name librechat-check-cache --network "$network" \
+            docker.io/valkey/valkey:9.1.1-alpine@sha256:15568b9cb7eb67f4aed4de018c23f13d344e0e6437b31fe8fb8823dc81ebb3a9
+          timeout 90 bash -c '
+            until docker exec librechat-check-db mongosh --quiet --eval "quit(db.adminCommand({ping: 1}).ok === 1 ? 0 : 1)" >/dev/null &&
+                  docker exec librechat-check-cache valkey-cli ping | grep -qx PONG; do sleep 2; done
+          '
+          for attempt in 1 2; do
+            echo "Permission hook run $attempt"
+            docker run --rm --network "$network" --user 1000:1000 --read-only \
+              --cap-drop ALL --security-opt no-new-privileges \
+              --tmpfs /tmp --tmpfs /app/logs:uid=1000,gid=1000 \
+              --mount "type=bind,src=$LIBRECHAT_BUILD/provision-permissions.cjs,dst=/work/payloads/provision-permissions.cjs,readonly" \
+              -e NODE_ENV=production -e USE_REDIS=true \
+              -e MONGO_URI=mongodb://librechat-check-db:27017/LibreChat \
+              -e REDIS_URI=redis://librechat-check-cache:6379 \
+              "$IMAGE_NAME:$VERSION" node /work/payloads/provision-permissions.cjs
+          done
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish a new version and verify the registry result
+        run: |
+          set -euo pipefail
+          image="$IMAGE_NAME:$VERSION"
+          if result="$(docker buildx imagetools inspect "$image" 2>&1)"; then
+            echo "Refusing to overwrite existing image $image" >&2
+            exit 1
+          fi
+          if [[ "$result" != *"not found"* && "$result" != *"manifest unknown"* ]]; then
+            echo "Registry did not confirm the tag is absent; refusing publication" >&2
+            exit 1
+          fi
+          expected_id="$(docker image inspect "$image" --format '{{.Id}}')"
+          docker push "$image"
+          digest="$(docker buildx imagetools inspect "$image" --format '{{json .Manifest}}' | jq -er .digest)"
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          docker pull --platform linux/amd64 "$IMAGE_NAME@$digest"
+          docker image inspect "$IMAGE_NAME@$digest" | jq -e --arg id "$expected_id" \
+            --arg source "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" '
+              .[0] | .Id == $id and .Os == "linux" and .Architecture == "amd64" and
+              .Config.Labels["org.opencontainers.image.source"] == $source and
+              .Config.Labels["org.opencontainers.image.revision"] == env.ADDON_SOURCE and
+              .Config.Labels["org.opencontainers.image.version"] == env.VERSION and
+              .Config.Labels["com.neurwerk.librechat.upstream-revision"] == env.UPSTREAM_SOURCE and
+              .Config.Labels["com.neurwerk.librechat.patch-sha256"] == env.PATCH_SHA256
+            ' >/dev/null
+          printf 'Published and verified (linux/amd64): `%s@%s`\n' "$image" "$digest" >> "$GITHUB_STEP_SUMMARY"
