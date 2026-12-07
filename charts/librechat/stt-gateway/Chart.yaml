@@ -1,5 +1,5 @@
 apiVersion: v2
 name: librechat-stt-gateway
-description: Managed gateway identity and registration for LibreChat transcription
+description: Managed gateway identities and registrations for LibreChat speech
 type: application
-version: 0.1.1
+version: 0.1.2

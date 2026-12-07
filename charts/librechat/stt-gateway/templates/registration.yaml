@@ -1,33 +1,37 @@
-{{- $gateway := .Values.frontendLibrechat.speech.stt.gateway -}}
-{{- if not (kindIs "bool" $gateway.enabled) }}{{ fail "frontendLibrechat.speech.stt.gateway.enabled must be boolean" }}{{ end -}}
-{{- if not (kindIs "bool" $gateway.prepare) }}{{ fail "frontendLibrechat.speech.stt.gateway.prepare must be boolean" }}{{ end -}}
-{{- if and (or $gateway.enabled $gateway.prepare) (eq .Values.stage "registration") }}
-{{- $permissions := list "llm:invoke" "model:self-hosted/stt-general:invoke" }}
+{{- range $direction := list "stt" "tts" }}
+{{- $gateway := (index $.Values.frontendLibrechat.speech $direction).gateway }}
+{{- if not (kindIs "bool" $gateway.enabled) }}{{ fail (printf "frontendLibrechat.speech.%s.gateway.enabled must be boolean" $direction) }}{{ end }}
+{{- if not (kindIs "bool" $gateway.prepare) }}{{ fail (printf "frontendLibrechat.speech.%s.gateway.prepare must be boolean" $direction) }}{{ end }}
+{{- if and (or $gateway.enabled $gateway.prepare) (eq $.Values.stage "registration") }}
+{{- $permissions := list "llm:invoke" (ternary "model:self-hosted/stt-general:invoke" "model:self-hosted/tts-german:invoke" (eq $direction "stt")) }}
+{{- $clientId := printf "librechat-%s" $direction }}
+---
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: librechat-stt-grant
-  namespace: {{ .Release.Namespace }}
+  name: {{ $clientId }}-grant
+  namespace: {{ $.Release.Namespace }}
   labels:
     reconcile.fluxcd.io/watch: Enabled
 data:
-  grant.json: {{ dict "version" 2 "id" "librechat-stt" "name" "librechat-stt" "principal" (dict "kind" "service_account" "client_id" "librechat-stt") "permissions" $permissions | toJson | quote }}
+  grant.json: {{ dict "version" 2 "id" $clientId "name" $clientId "principal" (dict "kind" "service_account" "client_id" $clientId) "permissions" $permissions | toJson | quote }}
 ---
 apiVersion: external-secrets.io/v1
 kind: ExternalSecret
 metadata:
-  name: librechat-stt-verifier
-  namespace: {{ .Release.Namespace }}
+  name: {{ $clientId }}-verifier
+  namespace: {{ $.Release.Namespace }}
 spec:
   refreshInterval: 1h
   secretStoreRef: {kind: SecretStore, name: auth-keycloak-api-key-bridge-openbao-secret-store}
   target:
-    name: librechat-stt-verifier
+    name: {{ $clientId }}-verifier
     creationPolicy: Owner
     deletionPolicy: Retain
   data:
     - secretKey: apiKeySha256
       remoteRef:
-        key: addons/librechat/gateway/stt/verifier
+        key: addons/librechat/gateway/{{ $direction }}/verifier
         property: apiKeySha256
+{{- end }}
 {{- end }}

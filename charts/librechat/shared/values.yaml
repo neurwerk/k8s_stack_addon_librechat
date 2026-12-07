@@ -67,6 +67,13 @@ frontendLibrechat:
       url: ""
       model: ""
       voices: []
+      gateway:
+        enabled: false
+        # Stage credentials before switching the active endpoint.
+        prepare: false
+        # Exact HTTPS audio/speech URL and its pinned IPv4 address for TCP/443.
+        allowedUrl: ""
+        egressIPv4: ""
       # Explicit approval to send response text to an external HTTPS:443 service.
       allowExternal: false
       auth:

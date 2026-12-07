@@ -1,7 +1,18 @@
 {{- $speech := include "librechat.speechEndpoints" . | fromYaml -}}
-{{- $gatewayStt := and (hasKey $speech "stt") (get (default dict .Values.frontendLibrechat.speech.stt.gateway) "enabled") -}}
+{{- $gatewayHosts := dict -}}
+{{- $noProxy := list -}}
 {{- $reloadSecrets := list "frontend-librechat-secret" -}}
 {{- range $speech -}}
+{{- if (default dict .settings.gateway).enabled -}}
+{{- $pinnedIP := get $gatewayHosts .host -}}
+{{- if and $pinnedIP (ne $pinnedIP .egressIPv4) -}}
+{{- fail (printf "LibreChat speech gateway hostname %s must have the same gateway.egressIPv4 in both directions" .host) -}}
+{{- end -}}
+{{- if not $pinnedIP -}}
+{{- $_ := set $gatewayHosts .host .egressIPv4 -}}
+{{- $noProxy = append $noProxy (printf "%s:%v" .host .port) -}}
+{{- end -}}
+{{- end -}}
 {{- with .credential -}}
 {{- $reloadSecrets = append $reloadSecrets .secret -}}
 {{- end -}}
@@ -33,10 +44,12 @@ spec:
       serviceAccountName: {{ include "frontend-librechat.serviceAccountName" . }}
       automountServiceAccountToken: false
       enableServiceLinks: false
-      {{- if $gatewayStt }}
+      {{- if $gatewayHosts }}
       hostAliases:
-        - ip: {{ $speech.stt.egressIPv4 | quote }}
-          hostnames: [{{ $speech.stt.host | quote }}]
+        {{- range $host, $ip := $gatewayHosts }}
+        - ip: {{ $ip | quote }}
+          hostnames: [{{ $host | quote }}]
+        {{- end }}
       {{- end }}
       terminationGracePeriodSeconds: 60
       securityContext:
@@ -144,12 +157,12 @@ spec:
               value: {{ .Values.frontendLibrechat.app.service.port | quote }}
             - name: NODE_ENV
               value: production
-            {{- if $gatewayStt }}
-            # Keep gateway STT on the pod's pinned address even when a proxy is configured.
+            {{- if $noProxy }}
+            # Keep speech gateway traffic on the pod's pinned addresses.
             - name: NO_PROXY
-              value: {{ printf "%s:%v" $speech.stt.host $speech.stt.port | quote }}
+              value: {{ join "," $noProxy | quote }}
             - name: no_proxy
-              value: {{ printf "%s:%v" $speech.stt.host $speech.stt.port | quote }}
+              value: {{ join "," $noProxy | quote }}
             {{- end }}
             {{- with .Values.frontendLibrechat.app.customFooter }}
             - name: CUSTOM_FOOTER

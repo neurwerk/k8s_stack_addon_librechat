@@ -179,12 +179,22 @@ class SharedConfigTests(unittest.TestCase):
                     other = "tts" if direction == "stt" else "stt"
                     self.assertNotIn(f"frontend-librechat-{other}-secret", app)
 
-        gateway_url = "https://gateway.example.test/bindings/transcription/v1/audio/transcriptions"
+    def test_gateway_stt_preserves_direct_mode_until_activation(self) -> None:
+        self.assert_gateway_speech("stt", "stt-general", "transcriptions")
+
+    def test_gateway_tts_preserves_direct_mode_until_activation(self) -> None:
+        self.assert_gateway_speech("tts", "tts-german", "speech")
+
+    def assert_gateway_speech(self, direction: str, model: str, operation: str) -> None:
+        gateway_url = f"https://gateway.example.test/self-hosted/api/v1/audio/{operation}"
         gateway_ip = "192.0.2.10"
-        prefix = "frontendLibrechat.speech.stt"
+        prefix = f"frontendLibrechat.speech.{direction}"
+        client = f"librechat-{direction}"
+        voices = ("--set-string", f"{prefix}.voices[0]=voice-one") if direction == "tts" else ()
         direct_args = (
+            *voices,
             "--set", f"{prefix}.enabled=true,{prefix}.auth.enabled=true",
-            "--set-string", f"{prefix}.url=http://10.20.30.40:8000/v1/audio/transcriptions",
+            "--set-string", f"{prefix}.url=http://10.20.30.40:8000/v1/audio/{operation}",
             "--set-string", f"{prefix}.model=speech-model",
         )
         prepare_args = (*direct_args, "--set", f"{prefix}.gateway.prepare=true")
@@ -199,8 +209,8 @@ class SharedConfigTests(unittest.TestCase):
         prepared_shared = render_chart("shared", extra_args=prepare_args).stdout
         direct_shared = render_chart("shared", extra_args=direct_args).stdout
         self.assertEqual(
-            yaml.safe_load(resource(prepared_shared, "ExternalSecret", "frontend-librechat-stt-secret")),
-            yaml.safe_load(resource(direct_shared, "ExternalSecret", "frontend-librechat-stt-secret")),
+            yaml.safe_load(resource(prepared_shared, "ExternalSecret", f"frontend-{client}-secret")),
+            yaml.safe_load(resource(direct_shared, "ExternalSecret", f"frontend-{client}-secret")),
         )
         oidc_secret = render_chart(
             "stt-gateway", namespace="auth-keycloak",
@@ -211,20 +221,20 @@ class SharedConfigTests(unittest.TestCase):
             extra_args=(*prepare_args, "--set", "stage=registration"),
         ).stdout
         for manifest, name, suffix, field in (
-            (prepared_shared, "frontend-librechat-stt-gateway-key", "key", "apiKey"),
-            (oidc_secret, "librechat-stt-oidc", "oidc", "clientSecret"),
-            (registration, "librechat-stt-verifier", "verifier", "apiKeySha256"),
+            (prepared_shared, f"frontend-{client}-gateway-key", "key", "apiKey"),
+            (oidc_secret, f"{client}-oidc", "oidc", "clientSecret"),
+            (registration, f"{client}-verifier", "verifier", "apiKeySha256"),
         ):
             delivery = yaml.safe_load(resource(manifest, "ExternalSecret", name))
             self.assertEqual(delivery["spec"]["data"], [{
                 "secretKey": field,
-                "remoteRef": {"key": f"addons/librechat/gateway/stt/{suffix}", "property": field},
+                "remoteRef": {"key": f"addons/librechat/gateway/{direction}/{suffix}", "property": field},
             }])
-        grant = yaml.safe_load(resource(registration, "ConfigMap", "librechat-stt-grant"))
-        permissions = ["llm:invoke", "model:self-hosted/stt-general:invoke"]
+        grant = yaml.safe_load(resource(registration, "ConfigMap", f"{client}-grant"))
+        permissions = ["llm:invoke", f"model:self-hosted/{model}:invoke"]
         self.assertEqual(yaml.safe_load(grant["data"]["grant.json"]), {
-            "version": 2, "id": "librechat-stt", "name": "librechat-stt",
-            "principal": {"kind": "service_account", "client_id": "librechat-stt"},
+            "version": 2, "id": client, "name": client,
+            "principal": {"kind": "service_account", "client_id": client},
             "permissions": permissions,
         })
         identity = render_chart(
@@ -233,35 +243,37 @@ class SharedConfigTests(unittest.TestCase):
                 "--set-string", f"authKeycloak.agentgatewayClientRoles={{{','.join(permissions)}}}",
             ),
         ).stdout
-        job = yaml.safe_load(resource(identity, "Job", "librechat-stt-oidc"))
+        job = yaml.safe_load(resource(identity, "Job", f"{client}-oidc"))
         env = {
             item["name"]: item
             for item in job["spec"]["template"]["spec"]["containers"][0]["env"]
         }
         self.assertEqual(yaml.safe_load(env["KC_GATEWAY_ROLE_SCOPE"]["value"]), permissions)
         self.assertEqual(env["KC_CLIENT_APPROVAL"]["valueFrom"]["configMapKeyRef"], {
-            "name": "keycloak-product-values", "key": "librechatSttServiceApproval.json",
+            "name": "keycloak-product-values", "key": f"librechat{direction.title()}ServiceApproval.json",
             "optional": False,
         })
 
         args = (
+            *voices,
             "--set", f"{prefix}.enabled=true,{prefix}.gateway.enabled=true",
             "--set-string", f"{prefix}.url={gateway_url},{prefix}.gateway.allowedUrl={gateway_url}",
-            "--set-string", f"{prefix}.model=self-hosted/stt-general,{prefix}.gateway.egressIPv4={gateway_ip}",
+            "--set-string", f"{prefix}.model=self-hosted/{model},{prefix}.gateway.egressIPv4={gateway_ip}",
         )
         config = render_librechat_config(*args)
         speech = yaml.safe_load(config)["speech"]
-        stt = speech["stt"]
-        self.assertNotIn("tts", speech)
-        self.assertEqual(stt["allowedAddresses"], ["gateway.example.test:443"])
-        self.assertEqual(stt["openai"], {
+        endpoint = speech[direction]
+        self.assertNotIn("tts" if direction == "stt" else "stt", speech)
+        self.assertEqual(endpoint["allowedAddresses"], ["gateway.example.test:443"])
+        self.assertEqual(endpoint["openai"], {
             "url": gateway_url,
-            "model": "self-hosted/stt-general",
-            "apiKey": "${LIBRECHAT_STT_GATEWAY_API_KEY}",
+            "model": f"self-hosted/{model}",
+            "apiKey": f"${{LIBRECHAT_{direction.upper()}_GATEWAY_API_KEY}}",
+            **({"voices": ["voice-one"]} if voices else {}),
         })
         app = render_chart("app", extra_args=args).stdout
         shared = render_chart("shared", extra_args=args).stdout
-        name = "frontend-librechat-stt-gateway-key"
+        name = f"frontend-{client}-gateway-key"
         deployment = resource(app, "Deployment", "frontend-librechat")
         pod_spec = yaml.safe_load(deployment)["spec"]["template"]["spec"]
         self.assertEqual(pod_spec["hostAliases"], [{"ip": gateway_ip, "hostnames": ["gateway.example.test"]}])
@@ -273,10 +285,10 @@ class SharedConfigTests(unittest.TestCase):
         self.assertIn(f"reload: frontend-librechat-secret,{name}", deployment)
         self.assertIn(f"name: {name}\n                  key: apiKey\n                  optional: false", deployment)
         delivery = resource(shared, "ExternalSecret", name)
-        self.assertIn("key: addons/librechat/gateway/stt/key\n        property: apiKey", delivery)
-        self.assertNotIn("frontend-librechat-stt-secret", app + shared)
-        self.assertNotIn("LIBRECHAT_STT_API_KEY", config + deployment)
-        self.assertNotIn("frontend-librechat-tts-secret", app + shared)
+        self.assertIn(f"key: addons/librechat/gateway/{direction}/key\n        property: apiKey", delivery)
+        for direct in ("stt", "tts"):
+            self.assertNotIn(f"frontend-librechat-{direct}-secret", app + shared)
+            self.assertNotIn(f"LIBRECHAT_{direct.upper()}_API_KEY", config + deployment)
         policy = yaml.safe_load(resource(app, "NetworkPolicy", "frontend-librechat-network-policy"))
         default_policy = yaml.safe_load(resource(
             render_chart("app").stdout, "NetworkPolicy", "frontend-librechat-network-policy",
@@ -285,6 +297,31 @@ class SharedConfigTests(unittest.TestCase):
             "to": [{"ipBlock": {"cidr": f"{gateway_ip}/32"}}],
             "ports": [{"port": 443, "protocol": "TCP"}],
         }, *default_policy["spec"]["egress"]])
+
+    def test_gateway_tts_cannot_fall_back_to_direct_provider(self) -> None:
+        prefix = "frontendLibrechat.speech.tts"
+        gateway_url = "https://gateway.example.test/self-hosted/api/v1/audio/speech"
+        args = (
+            "--set", f"{prefix}.enabled=true,{prefix}.gateway.enabled=true,{prefix}.allowExternal=true",
+            "--set-string", f"{prefix}.url={gateway_url},{prefix}.gateway.allowedUrl={gateway_url}",
+            "--set-string", f"{prefix}.model=self-hosted/tts-german,{prefix}.gateway.egressIPv4=192.0.2.10",
+            "--set-string", f"{prefix}.voices[0]=voice-one",
+        )
+        for chart in ("app", "shared"):
+            for flag, override, error in (
+                ("--set-string", "url=http://10.20.30.40:8000/v1/audio/speech", "url must exactly match"),
+                ("--set-string", "url=https://another.example.test/self-hosted/api/v1/audio/speech", "url must exactly match"),
+                ("--set-string", f"url={gateway_url}/other,{prefix}.gateway.allowedUrl={gateway_url}/other",
+                 "DNS HTTPS:443 audio/speech endpoint"),
+                ("--set-string", "model=tts-german", "gateway requires model self-hosted/tts-german"),
+                ("--set", "auth.enabled=true", "auth.enabled=false"),
+            ):
+                with self.subTest(chart=chart, override=override):
+                    result = render_chart(chart, check=False, extra_args=(
+                        *args, flag, f"{prefix}.{override}",
+                    ))
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(error, result.stderr)
 
     def test_speech_rejects_unsafe_urls_in_both_charts(self) -> None:
         urls = (

@@ -4,7 +4,11 @@
   "definitions": {
     "flag": {"type": ["object", "null"], "properties": {"enabled": {"type": "boolean"}}},
     "speech": {"type": ["object", "null"], "properties": {
-      "enabled": {"type": "boolean"}, "auth": {"$ref": "#/definitions/flag"}
+      "enabled": {"type": "boolean"}, "auth": {"$ref": "#/definitions/flag"},
+      "gateway": {"type": "object", "properties": {
+        "enabled": {"type": "boolean"}, "prepare": {"type": "boolean", "default": false},
+        "allowedUrl": {"type": "string"}, "egressIPv4": {"type": "string"}
+      }}
     }},
     "provider": {"type": "object", "properties": {
       "enabled": {"type": ["boolean", "null"]},
@@ -51,12 +55,7 @@
           "stt": {"allOf": [{"$ref": "#/definitions/speech"}, {
             "if": {"properties": {"enabled": {"const": true}}, "required": ["enabled"]},
             "then": {"properties": {"autoTranscribeAudio": {"type": "boolean"}}}
-          }], "properties": {
-            "gateway": {"type": "object", "properties": {
-              "enabled": {"type": "boolean"}, "prepare": {"type": "boolean", "default": false},
-              "allowedUrl": {"type": "string"}, "egressIPv4": {"type": "string"}
-            }}
-          }},
+          }]},
           "tts": {"allOf": [{"$ref": "#/definitions/speech"}], "properties": {"allowExternal": {"type": "boolean"}}}
         }},
         "agentGateway": {
