@@ -5,6 +5,10 @@ frontendLibrechat:
         enabled: false
         # Stage credentials and identity without changing the app's active speech endpoint.
         prepare: false
+    tts:
+      gateway:
+        enabled: false
+        prepare: false
 
 # Each release selects the resources for its namespace and bootstrap stage.
 stage: ""

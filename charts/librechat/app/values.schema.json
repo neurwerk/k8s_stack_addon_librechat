@@ -15,7 +15,11 @@
       "type": ["object", "null"],
       "properties": {
         "enabled": {"type": "boolean"},
-        "auth": {"type": ["object", "null"], "properties": {"enabled": {"type": "boolean"}}}
+        "auth": {"type": ["object", "null"], "properties": {"enabled": {"type": "boolean"}}},
+        "gateway": {"type": "object", "properties": {
+          "enabled": {"type": "boolean"}, "prepare": {"type": "boolean"},
+          "allowedUrl": {"type": "string"}, "egressIPv4": {"type": "string"}
+        }}
       }
     }
   },
@@ -53,11 +57,7 @@
           "endpoint": {"type": "string"}, "storageClassName": {"type": "string"}
         }},
         "speech": {"type": ["object", "null"], "properties": {
-          "stt": {"allOf": [{"$ref": "#/definitions/speech"}], "properties": {
-            "gateway": {"type": "object", "properties": {
-              "enabled": {"type": "boolean"}, "allowedUrl": {"type": "string"}, "egressIPv4": {"type": "string"}
-            }}
-          }},
+          "stt": {"$ref": "#/definitions/speech"},
           "tts": {"allOf": [{"$ref": "#/definitions/speech"}], "properties": {"allowExternal": {"type": "boolean"}}}
         }},
         "documentdb": {"type": ["object", "null"], "properties": {"port": {"$ref": "#/definitions/policyPort"}}},
