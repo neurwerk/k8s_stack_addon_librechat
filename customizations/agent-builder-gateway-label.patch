@@ -1,35 +1,249 @@
 Upstream-commit: bb99552a252732dc4f50f37eff037982c0a7e0ba
 
-Display a friendly provider name while keeping the saved endpoint key.
+Group discovered models for display while preserving the endpoint used for requests.
 
+diff --git a/client/src/components/Chat/Menus/Endpoints/components/EndpointItem.tsx b/client/src/components/Chat/Menus/Endpoints/components/EndpointItem.tsx
+index 94d1537..118e93d 100644
+--- a/client/src/components/Chat/Menus/Endpoints/components/EndpointItem.tsx
++++ b/client/src/components/Chat/Menus/Endpoints/components/EndpointItem.tsx
+@@ -14,10 +14,12 @@ import VirtualizedModelList from './VirtualizedModelList';
+ import { useFavorites, useLocalize } from '~/hooks';
+ import { ModelSpecItem } from './ModelSpecItem';
+ import { cn } from '~/utils';
++import { gatewayGroup } from '~/utils/gatewayGroup';
+
+ interface EndpointItemProps {
+   endpoint: Endpoint;
+   endpointIndex: number;
++  members?: Endpoint[];
+ }
+
+ const SettingsButton = ({
+@@ -93,15 +95,17 @@ const SettingsButton = ({
+ function EndpointMenuContent({
+   endpoint,
+   endpointIndex,
++  searchKey = endpoint.value,
+ }: {
+   endpoint: Endpoint;
+   endpointIndex: number;
++  searchKey?: string;
+ }) {
+   const localize = useLocalize();
+   const { agentsMap, assistantsMap, modelSpecs, selectedValues, endpointSearchValues } =
+     useModelSelectorContext();
+   const { modelSpec: selectedSpec } = selectedValues;
+-  const searchValue = endpointSearchValues[endpoint.value] || '';
++  const searchValue = endpointSearchValues[searchKey] || '';
+
+   const endpointSpecs = useMemo(() => {
+     if (!modelSpecs || !modelSpecs.length) {
+@@ -265,7 +269,7 @@ function EndpointModels({
+   });
+ }
+
+-export function EndpointItem({ endpoint, endpointIndex }: EndpointItemProps) {
++export function EndpointItem({ endpoint, endpointIndex, members }: EndpointItemProps) {
+   const localize = useLocalize();
+   const {
+     selectedValues,
+@@ -293,11 +297,12 @@ export function EndpointItem({ endpoint, endpointIndex }: EndpointItemProps) {
+           {endpoint.icon}
+         </div>
+       )}
+-      <span className="truncate text-start">{endpoint.label}</span>
++      <span className="truncate text-start">{gatewayGroup(endpoint.value) ?? endpoint.label}</span>
+     </div>
+   );
+
+-  const isEndpointSelected = !selectedSpec && selectedEndpoint === endpoint.value;
++  const isEndpointSelected =
++    !selectedSpec && (members ?? [endpoint]).some((item) => item.value === selectedEndpoint);
+
+   if (!shouldRenderEndpointOption(endpoint)) {
+     return null;
+@@ -334,7 +339,14 @@ export function EndpointItem({ endpoint, endpointIndex }: EndpointItemProps) {
+           </div>
+         }
+       >
+-        <EndpointMenuContent endpoint={endpoint} endpointIndex={endpointIndex} />
++        {(members ?? [endpoint]).map((member) => (
++          <EndpointMenuContent
++            key={member.value}
++            endpoint={member}
++            endpointIndex={endpointIndex}
++            searchKey={endpoint.value}
++          />
++        ))}
+       </Menu>
+     );
+   } else {
+@@ -375,11 +387,22 @@ export function EndpointItem({ endpoint, endpointIndex }: EndpointItemProps) {
+ }
+
+ export function renderEndpoints(mappedEndpoints: Endpoint[]) {
+-  return mappedEndpoints.map((endpoint, index) => (
+-    <EndpointItem
+-      endpoint={endpoint}
+-      endpointIndex={index}
+-      key={`endpoint-${endpoint.value}-${index}`}
+-    />
+-  ));
++  const external = mappedEndpoints.filter(
++    (item) => gatewayGroup(item.value) === 'External' && shouldRenderEndpointOption(item),
++  );
++  const firstExternal = external.find((item) => item.hasModels) ?? external[0];
++  return mappedEndpoints.map((endpoint, index) => {
++    const grouped = gatewayGroup(endpoint.value) === 'External';
++    if (grouped && endpoint !== firstExternal) {
++      return null;
++    }
++    return (
++      <EndpointItem
++        endpoint={endpoint}
++        endpointIndex={index}
++        key={endpoint.value}
++        members={grouped ? external : undefined}
++      />
++    );
++  });
+ }
+diff --git a/client/src/components/SidePanel/Agents/ModelPanel.tsx b/client/src/components/SidePanel/Agents/ModelPanel.tsx
+index 45dba74..3f2d4c2 100644
+--- a/client/src/components/SidePanel/Agents/ModelPanel.tsx
++++ b/client/src/components/SidePanel/Agents/ModelPanel.tsx
+@@ -23,6 +23,7 @@ import { useLiveAnnouncer } from '~/Providers';
+ import { ToggleSetting } from './Advanced/ui';
+ import { Panel } from '~/common';
+ import { cn } from '~/utils';
++import { gatewayGroup } from '~/utils/gatewayGroup';
+
+ function getModelPlaceholderKey(modelsPending: boolean) {
+   if (modelsPending) {
+@@ -57,12 +58,27 @@ export default function ModelPanel({
+         : (providerOption as StringOption | undefined)?.value;
+     return value ?? '';
+   }, [providerOption]);
+-  const models = useMemo(
+-    () => (provider ? (modelsData[resolveModelCatalogKey(provider, modelsData)] ?? []) : []),
+-    [modelsData, provider],
+-  );
+-  const modelsPending = !modelsReady && !modelsError;
+-  const selectionDisabled = !modelsReady || modelsError;
++  const providerItems = providers.flatMap((option) => {
++    if (typeof option === 'string') {
++      return [{ label: option, value: option }];
++    }
++    return typeof option.value === 'string'
++      ? [{ label: option.label ?? option.value, value: option.value }]
++      : [];
++  });
++  const external = providerItems.filter((item) => gatewayGroup(item.value) === 'External');
++  const groupExternal = gatewayGroup(provider) === 'External';
++  const modelOwners = new Map<string, string>();
++  const candidates = groupExternal ? external.map((item) => item.value) : [provider];
++  for (const owner of candidates) {
++    for (const name of modelsData[resolveModelCatalogKey(owner, modelsData)] ?? []) {
++      modelOwners.set(name, owner);
++    }
++  }
++  const models = Array.from(modelOwners.keys());
++  const hasAlternative = groupExternal && models.length > 0;
++  const modelsPending = !hasAlternative && !modelsReady && !modelsError;
++  const selectionDisabled = !hasAlternative && (!modelsReady || modelsError);
+
+   const { data: endpointsConfig = {} } = useGetEndpointsQuery();
+   const { data: startupConfig } = useGetStartupConfig();
+@@ -183,12 +199,12 @@ export default function ModelPanel({
+                 <>
+                   <ControlCombobox
+                     selectId="provider"
+-                    selectedValue={value}
+-                    displayValue={alternateName[display] ?? display}
++                    selectedValue={groupExternal ? (external[0]?.value ?? value) : value}
++                    displayValue={gatewayGroup(value) ?? alternateName[display] ?? display}
+                     selectPlaceholder={localize('com_ui_select_provider')}
+                     searchPlaceholder={localize('com_ui_select_search_provider')}
+                     setValue={(value) => {
+-                      if (value === provider) {
++                      if (value === provider || (groupExternal && gatewayGroup(value) === 'External')) {
+                         return;
+                       }
+                       const nextModel =
+@@ -202,10 +218,9 @@ export default function ModelPanel({
+                         localStorage.removeItem(LocalStorageKeys.LAST_AGENT_MODEL);
+                       }
+                     }}
+-                    items={providers.map((provider) => ({
+-                      label: typeof provider === 'string' ? provider : provider.label,
+-                      value: typeof provider === 'string' ? provider : provider.value,
+-                    }))}
++                    items={providerItems
++                      .filter((item) => gatewayGroup(item.value) !== 'External' || item === external[0])
++                      .map((item) => ({ value: item.value, label: gatewayGroup(item.value) ?? item.label }))}
+                     className={cn(error ? 'border-border-destructive border-2' : '')}
+                     ariaLabel={localize('com_ui_provider')}
+                     disabled={providers.length === 0}
+@@ -247,8 +262,12 @@ export default function ModelPanel({
+                     selectPlaceholder={localize(getModelPlaceholderKey(modelsPending))}
+                     searchPlaceholder={localize('com_ui_select_model')}
+                     setValue={(value) => {
++                      const owner = modelOwners.get(value) ?? provider;
++                      if (owner !== provider) {
++                        setValue('provider', owner, { shouldDirty: true });
++                      }
+                       field.onChange(value);
+-                      localStorage.setItem(LocalStorageKeys.LAST_AGENT_PROVIDER, provider);
++                      localStorage.setItem(LocalStorageKeys.LAST_AGENT_PROVIDER, owner);
+                       if (value) {
+                         localStorage.setItem(LocalStorageKeys.LAST_AGENT_MODEL, value);
+                       } else {
 diff --git a/client/src/utils/forms.spec.tsx b/client/src/utils/forms.spec.tsx
-index a36f108e87..0d974bb291 100644
+index a36f108..a0f0968 100644
 --- a/client/src/utils/forms.spec.tsx
 +++ b/client/src/utils/forms.spec.tsx
-@@ -2,5 +2,14 @@ import React from 'react';
+@@ -1,6 +1,15 @@
+ import React from 'react';
  import type { Agent } from 'librechat-data-provider';
 -import { getDefaultAgentFormValues, processAgentOption } from './forms';
--
 +import { createProviderOption, getDefaultAgentFormValues, processAgentOption } from './forms';
 +
 +describe('createProviderOption', () => {
 +  it('labels the self-hosted gateway without changing a saved provider key', () => {
 +    expect(createProviderOption('AgentGateway-local')).toEqual({
-+      label: 'AgentGateway Self-hosted',
++      label: 'Self-hosted',
 +      value: 'AgentGateway-local',
 +    });
 +  });
 +});
-+
+
  describe('getDefaultAgentFormValues', () => {
    it('uses the scalable user workspace by default', () => {
+diff --git a/client/src/utils/gatewayGroup.ts b/client/src/utils/gatewayGroup.ts
+new file mode 100644
+index 0000000..0dacd52
+--- /dev/null
++++ b/client/src/utils/gatewayGroup.ts
+@@ -0,0 +1,9 @@
++/** Presentation only: discovery, conversations and agents keep the original endpoint. */
++export function gatewayGroup(endpoint: string): string | undefined {
++  if (endpoint === 'AgentGateway-local') {
++    return 'Self-hosted';
++  }
++  if (endpoint === 'AgentGateway' || endpoint.startsWith('AgentGateway-')) {
++    return 'External';
++  }
++}
 diff --git a/packages/data-provider/src/config.ts b/packages/data-provider/src/config.ts
-index 74fc28c024..0b9379d61c 100644
+index 74fc28c..069c6f3 100644
 --- a/packages/data-provider/src/config.ts
 +++ b/packages/data-provider/src/config.ts
-@@ -5742,4 +5742,5 @@ export const alternateName = {
+@@ -5742,6 +5742,8 @@ export const alternateName = {
    [KnownEndpoints.xai]: 'xAI',
    [KnownEndpoints.vercel]: 'Vercel',
    [KnownEndpoints.helicone]: 'Helicone',
-+  'AgentGateway-local': 'AgentGateway Self-hosted',
++  'AgentGateway-local': 'Self-hosted',
++  AgentGateway: 'External',
  };
+
+ /**

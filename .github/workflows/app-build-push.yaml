@@ -12,10 +12,10 @@ concurrency:
 
 env:
   IMAGE_NAME: ghcr.io/neurwerk/k8s-stack-addon-librechat-app
-  VERSION: 0.8.9-dev.bb99552-neurwerk.1
-  ADDON_SOURCE: a07a6d05ea2e2a80854b8cb996ece7697e9c6aba
+  VERSION: 0.8.9-dev.bb99552-neurwerk.2
+  ADDON_SOURCE: ${{ github.sha }}
   UPSTREAM_SOURCE: bb99552a252732dc4f50f37eff037982c0a7e0ba
-  PATCH_SHA256: 3998ec9faa045fb8e8f87873563e1cc847190b5234e3eb4ac27a07cb5ceb9228
+  PATCH_SHA256: 38dda4d7d4d232bdc08e1eb7bf65fc0ddd9f2cd1412814e3fed95cd6111f72e3
 
 jobs:
   publish:
