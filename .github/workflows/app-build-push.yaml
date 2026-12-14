@@ -12,10 +12,11 @@ concurrency:
 
 env:
   IMAGE_NAME: ghcr.io/neurwerk/k8s-stack-addon-librechat-app
-  VERSION: 0.8.9-dev.bb99552-neurwerk.2
+  VERSION: 0.8.9-dev.bb99552-neurwerk.3
   ADDON_SOURCE: ${{ github.sha }}
   UPSTREAM_SOURCE: bb99552a252732dc4f50f37eff037982c0a7e0ba
   PATCH_SHA256: 38dda4d7d4d232bdc08e1eb7bf65fc0ddd9f2cd1412814e3fed95cd6111f72e3
+  NOTICE_PATCH_SHA256: 3aec54cf961339dc2e052468c544afc6dcb45dcb8937ade74d73fb4eb33365d3
 
 jobs:
   publish:
@@ -29,22 +30,24 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
-      - name: Build from the reviewed downstream patch and pinned upstream
+      - name: Build from the reviewed downstream patches and pinned upstream
         run: |
           set -euo pipefail
           git merge-base --is-ancestor "$ADDON_SOURCE" "$GITHUB_SHA"
           scratch="$(mktemp -d "$RUNNER_TEMP/librechat.XXXXXX")"
           echo "LIBRECHAT_BUILD=$scratch" >> "$GITHUB_ENV"
           git show "$ADDON_SOURCE:customizations/agent-builder-gateway-label.patch" > "$scratch/label.patch"
+          git show "$ADDON_SOURCE:customizations/collapsible-protection-notice.patch" > "$scratch/notice.patch"
           git show "$ADDON_SOURCE:tooling/src/librechat_tooling/payloads/provision-permissions.cjs" > "$scratch/provision-permissions.cjs"
           printf '%s  %s\n' "$PATCH_SHA256" "$scratch/label.patch" | sha256sum --check
+          printf '%s  %s\n' "$NOTICE_PATCH_SHA256" "$scratch/notice.patch" | sha256sum --check
           git init --quiet "$scratch/upstream"
           cd "$scratch/upstream"
           git fetch --no-tags --depth=1 https://github.com/LibreChat-AI/LibreChat.git "$UPSTREAM_SOURCE"
           git checkout --quiet --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$UPSTREAM_SOURCE"
-          git apply --check "$scratch/label.patch"
-          git apply "$scratch/label.patch"
+          git apply --check "$scratch/label.patch" "$scratch/notice.patch"
+          git apply "$scratch/label.patch" "$scratch/notice.patch"
           # Keep upstream build steps and lockfile; pin both base images to amd64 manifests.
           sed \
             -e 's|^FROM docker.io/library/node:24.22.3-alpine AS node$|FROM docker.io/library/node:24.22.3-alpine@sha256:d8d97e479cdc64f052f81f129362168717c59783ade8dcc1abd22e1cca8dbd7c AS node|' \
@@ -57,7 +60,8 @@ jobs:
             --label "org.opencontainers.image.revision=$ADDON_SOURCE" \
             --label "org.opencontainers.image.version=$VERSION" \
             --label "com.neurwerk.librechat.upstream-revision=$UPSTREAM_SOURCE" \
-            --label "com.neurwerk.librechat.patch-sha256=$PATCH_SHA256" .
+            --label "com.neurwerk.librechat.patch-sha256=$PATCH_SHA256" \
+            --label "com.neurwerk.librechat.notice-patch-sha256=$NOTICE_PATCH_SHA256" .
       - name: Exercise the permission hook in the application image
         run: |
           set -euo pipefail
@@ -116,6 +120,7 @@ jobs:
               .Config.Labels["org.opencontainers.image.revision"] == env.ADDON_SOURCE and
               .Config.Labels["org.opencontainers.image.version"] == env.VERSION and
               .Config.Labels["com.neurwerk.librechat.upstream-revision"] == env.UPSTREAM_SOURCE and
-              .Config.Labels["com.neurwerk.librechat.patch-sha256"] == env.PATCH_SHA256
+              .Config.Labels["com.neurwerk.librechat.patch-sha256"] == env.PATCH_SHA256 and
+              .Config.Labels["com.neurwerk.librechat.notice-patch-sha256"] == env.NOTICE_PATCH_SHA256
             ' >/dev/null
           printf 'Published and verified (linux/amd64): `%s@%s`\n' "$image" "$digest" >> "$GITHUB_STEP_SUMMARY"
