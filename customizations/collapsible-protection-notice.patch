@@ -3,14 +3,14 @@ Upstream-commit: bb99552a252732dc4f50f37eff037982c0a7e0ba
 Fold routine gateway statistics in completed assistant replies and keep warnings visible.
 
 diff --git a/packages/chat/src/components/markdown/Markdown.tsx b/packages/chat/src/components/markdown/Markdown.tsx
-index 28a8e0d..f4716d2 100644
+index 28a8e0d..b4a2449 100644
 --- a/packages/chat/src/components/markdown/Markdown.tsx
 +++ b/packages/chat/src/components/markdown/Markdown.tsx
 @@ -7,6 +7,7 @@ import { FADE_HYDRATION_THRESHOLD } from '../fade';
  import MarkdownErrorBoundary from './Boundary';
  import { markdownElements } from './elements';
  import MarkdownBlocks from './Blocks';
-+import { noticeHeading, splitNotice } from './protectionNotice';
++import { splitNotice } from './protectionNotice';
 
  export interface MarkdownProps {
    content: string;
@@ -44,7 +44,7 @@ index 28a8e0d..f4716d2 100644
        />
 +      {notice && (
 +        <details className="mt-2 text-sm">
-+          <summary className="cursor-pointer text-text-secondary">{noticeHeading}</summary>
++          <summary className="cursor-pointer text-text-secondary">{notice.summary}</summary>
 +          <MarkdownBlocks
 +            content={notice.report}
 +            streaming={false}
@@ -59,12 +59,15 @@ index 28a8e0d..f4716d2 100644
  });
 diff --git a/packages/chat/src/components/markdown/protectionNotice.ts b/packages/chat/src/components/markdown/protectionNotice.ts
 new file mode 100644
-index 0000000..5b41514
+index 0000000..d6d0dc9
 --- /dev/null
 +++ b/packages/chat/src/components/markdown/protectionNotice.ts
-@@ -0,0 +1,62 @@
-+export const noticeHeading = 'PII protection notice — powered by neurwerk';
+@@ -0,0 +1,89 @@
++const noticeHeading = 'PII protection notice — powered by neurwerk';
 +const marker = `\n\n---\n${noticeHeading}\n`;
++const heading = '\n\n---\n**PII protection notice — ';
++const opening = '\n\n<details>\n<summary>Show details</summary>\n\n';
++const closing = '\n\n</details>';
 +const tableHeader = '| Entity | Request | Response |\n| --- | --- | --- |\n';
 +const routineActions = ['mask', 'replace', 'reversible_replace', 'redact', 'encrypt', 'hash'];
 +const counts = /^(?:; \d+ (?:transformed|masked) \(\d+ unique\))?$/;
@@ -80,8 +83,30 @@ index 0000000..5b41514
 +  );
 +}
 +
-+// Keep warnings and unfamiliar prose visible. Never fold an unrecognized table or trailing reply.
-+export function splitNotice(content: string): { visible: string; report: string } | null {
++type Notice = { visible: string; summary: string; report: string };
++
++// Only consume the gateway's trailing wrapper. Both parts still use the normal Markdown renderer.
++export function splitNotice(content: string): Notice | null {
++  const start = content.lastIndexOf(heading);
++  if (start < 0) {
++    return legacyNotice(content);
++  }
++  const end = content.trimEnd();
++  const split = end.indexOf(opening, start);
++  if (split < 0 || !end.endsWith(closing)) {
++    return null;
++  }
++  const visible = end.slice(0, split);
++  const title = visible.slice(start + heading.length).split('\n', 1)[0];
++  const report = end.slice(split + opening.length, -closing.length);
++  if (!title.endsWith(' — powered by neurwerk**') || !report || /<\/?details\b/i.test(report)) {
++    return null;
++  }
++  return { visible, summary: 'Show details', report };
++}
++
++// Keep existing conversations readable until all replies use the gateway wrapper.
++function legacyNotice(content: string): Notice | null {
 +  const start = content.lastIndexOf(marker);
 +  if (start < 0) {
 +    return null;
@@ -91,7 +116,7 @@ index 0000000..5b41514
 +  if (extra != null || prose.includes('|') || (rows != null && prose && !prose.endsWith('\n'))) {
 +    return null;
 +  }
-+  const visible = [content.slice(0, start)];
++  const visible = [content.slice(0, start), '---'];
 +  const report: string[] = [];
 +  for (const line of prose.split('\n')) {
 +    if (line) {
@@ -123,5 +148,7 @@ index 0000000..5b41514
 +    }
 +    report.push(tableHeader + rows);
 +  }
-+  return report.length ? { visible: visible.join('\n\n'), report: report.join('\n\n') } : null;
++  return report.length
++    ? { visible: visible.join('\n\n'), summary: noticeHeading, report: report.join('\n\n') }
++    : null;
 +}
