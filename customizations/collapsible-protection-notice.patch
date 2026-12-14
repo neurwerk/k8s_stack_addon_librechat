@@ -1,0 +1,127 @@
+Upstream-commit: bb99552a252732dc4f50f37eff037982c0a7e0ba
+
+Fold routine gateway statistics in completed assistant replies and keep warnings visible.
+
+diff --git a/packages/chat/src/components/markdown/Markdown.tsx b/packages/chat/src/components/markdown/Markdown.tsx
+index 28a8e0d..f4716d2 100644
+--- a/packages/chat/src/components/markdown/Markdown.tsx
++++ b/packages/chat/src/components/markdown/Markdown.tsx
+@@ -7,6 +7,7 @@ import { FADE_HYDRATION_THRESHOLD } from '../fade';
+ import MarkdownErrorBoundary from './Boundary';
+ import { markdownElements } from './elements';
+ import MarkdownBlocks from './Blocks';
++import { noticeHeading, splitNotice } from './protectionNotice';
+
+ export interface MarkdownProps {
+   content: string;
+@@ -25,7 +26,7 @@ const Markdown: NamedExoticComponent<MarkdownProps> = memo(function Markdown({
+ }: MarkdownProps) {
+   const { useMessage, useLaTeXParsing, useSmoothStreaming, markdownExtensions } =
+     useMessagePartsHost();
+-  const { isSubmitting = false } = useMessage();
++  const { isSubmitting = false, isCreatedByUser } = useMessage();
+   const smoothStreaming = useSmoothStreaming();
+   const LaTeXParsing = useLaTeXParsing();
+   const rehypeModules = useRehypeModules(content);
+@@ -71,17 +72,31 @@ const Markdown: NamedExoticComponent<MarkdownProps> = memo(function Markdown({
+     );
+   }
+
++  const notice = !streaming && !isCreatedByUser ? splitNotice(content) : null;
++  const plugins = rehypeList(rehypeModules);
+   return (
+     <MarkdownErrorBoundary content={content} codeExecution={true}>
+       <MarkdownBlocks
+-        content={content}
++        content={notice?.visible ?? content}
+         streaming={streaming}
+         remarkPlugins={remarkPlugins}
+-        rehypePlugins={rehypeList(rehypeModules)}
++        rehypePlugins={plugins}
+         components={components}
+         animate={animate}
+         hydrated={hydratedRef.current}
+       />
++      {notice && (
++        <details className="mt-2 text-sm">
++          <summary className="cursor-pointer text-text-secondary">{noticeHeading}</summary>
++          <MarkdownBlocks
++            content={notice.report}
++            streaming={false}
++            remarkPlugins={remarkPlugins}
++            rehypePlugins={plugins}
++            components={components}
++          />
++        </details>
++      )}
+     </MarkdownErrorBoundary>
+   );
+ });
+diff --git a/packages/chat/src/components/markdown/protectionNotice.ts b/packages/chat/src/components/markdown/protectionNotice.ts
+new file mode 100644
+index 0000000..5b41514
+--- /dev/null
++++ b/packages/chat/src/components/markdown/protectionNotice.ts
+@@ -0,0 +1,62 @@
++export const noticeHeading = 'PII protection notice — powered by neurwerk';
++const marker = `\n\n---\n${noticeHeading}\n`;
++const tableHeader = '| Entity | Request | Response |\n| --- | --- | --- |\n';
++const routineActions = ['mask', 'replace', 'reversible_replace', 'redact', 'encrypt', 'hash'];
++const counts = /^(?:; \d+ (?:transformed|masked) \(\d+ unique\))?$/;
++
++function isRoutine(line: string) {
++  return (
++    line === 'No sensitive data was detected by the configured policy.' ||
++    line === 'Note: Sensitive data in this conversation was anonymized.' ||
++    /^Face scan completed: \d+ detected\.$/.test(line) ||
++    /^PII scan completed in \d+\.\d seconds\.(?: \d+ items? (?:was|were) identified for multiple PII entities; the strictest action was applied\.)?$/.test(
++      line,
++    )
++  );
++}
++
++// Keep warnings and unfamiliar prose visible. Never fold an unrecognized table or trailing reply.
++export function splitNotice(content: string): { visible: string; report: string } | null {
++  const start = content.lastIndexOf(marker);
++  if (start < 0) {
++    return null;
++  }
++  const body = content.slice(start + marker.length).trimEnd();
++  const [prose, rows, extra] = body.split(tableHeader);
++  if (extra != null || prose.includes('|') || (rows != null && prose && !prose.endsWith('\n'))) {
++    return null;
++  }
++  const visible = [content.slice(0, start)];
++  const report: string[] = [];
++  for (const line of prose.split('\n')) {
++    if (line) {
++      (isRoutine(line) ? report : visible).push(line);
++    }
++  }
++  if (rows != null) {
++    for (const row of rows.split('\n')) {
++      const match = /^\| ([\w ]+) \| `([\w-]+)`: \d+ detected([^|]*) \| (-|\d+ restored) \|$/.exec(
++        row,
++      );
++      if (!match) {
++        return null;
++      }
++      const [, entity, action, detail] = match;
++      if (entity === 'Face' && detail.startsWith('; ')) {
++        visible.push(`Face: ${detail.slice(2)}.`);
++      } else if (action === 'reroute') {
++        if (!prose.includes('Effective route:') || !counts.test(detail)) {
++          visible.push(`${entity}: rerouted${detail}.`);
++        }
++      } else if (action === 'pass' && !detail) {
++        if (!prose.includes('passed through by policy')) {
++          visible.push(`${entity}: passed through by policy.`);
++        }
++      } else if (!routineActions.includes(action) || !counts.test(detail)) {
++        return null;
++      }
++    }
++    report.push(tableHeader + rows);
++  }
++  return report.length ? { visible: visible.join('\n\n'), report: report.join('\n\n') } : null;
++}
