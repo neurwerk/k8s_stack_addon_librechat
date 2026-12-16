@@ -41,7 +41,7 @@ frontendLibrechat:
   app:
     # Optional Markdown footer; leave empty to keep LibreChat's default.
     customFooter: ""
-    image: ghcr.io/neurwerk/k8s-stack-addon-librechat-app:0.8.9-dev.bb99552-neurwerk.4@sha256:4366d5fc94d08f14af0bf6965e1f2ca2599117761f501f56b3c2cf29ab810619
+    image: ghcr.io/neurwerk/k8s-stack-addon-librechat-app:0.8.9-dev.bb99552-neurwerk.5@sha256:81df90ae9ecf0dd0dd5fdab59ad1a7a72cf3deab72e87c90b897d59fdbf45531
     imagePullPolicy: IfNotPresent
     # Keep upstream Redis stream delta coalescing disabled by default.
     streamDeltaCoalesceMs: 0
