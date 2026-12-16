@@ -1,9 +1,9 @@
 Upstream-commit: bb99552a252732dc4f50f37eff037982c0a7e0ba
 
-Fold routine gateway statistics in completed assistant replies and keep warnings visible.
+Fold routine gateway statistics in assistant replies as they stream and keep warnings visible.
 
 diff --git a/packages/chat/src/components/markdown/Markdown.tsx b/packages/chat/src/components/markdown/Markdown.tsx
-index 28a8e0d..b4a2449 100644
+index 28a8e0d..b996cce 100644
 --- a/packages/chat/src/components/markdown/Markdown.tsx
 +++ b/packages/chat/src/components/markdown/Markdown.tsx
 @@ -7,6 +7,7 @@ import { FADE_HYDRATION_THRESHOLD } from '../fade';
@@ -27,7 +27,7 @@ index 28a8e0d..b4a2449 100644
      );
    }
 
-+  const notice = !streaming && !isCreatedByUser ? splitNotice(content) : null;
++  const notice = isCreatedByUser ? null : splitNotice(content, streaming);
 +  const plugins = rehypeList(rehypeModules);
    return (
      <MarkdownErrorBoundary content={content} codeExecution={true}>
@@ -43,7 +43,7 @@ index 28a8e0d..b4a2449 100644
          hydrated={hydratedRef.current}
        />
 +      {notice && (
-+        <details className="mt-2 text-sm">
++        <details className="mt-1 text-sm">
 +          <summary className="cursor-pointer text-text-secondary">{notice.summary}</summary>
 +          <MarkdownBlocks
 +            content={notice.report}
@@ -59,96 +59,45 @@ index 28a8e0d..b4a2449 100644
  });
 diff --git a/packages/chat/src/components/markdown/protectionNotice.ts b/packages/chat/src/components/markdown/protectionNotice.ts
 new file mode 100644
-index 0000000..d6d0dc9
+index 0000000..2476330
 --- /dev/null
 +++ b/packages/chat/src/components/markdown/protectionNotice.ts
-@@ -0,0 +1,89 @@
-+const noticeHeading = 'PII protection notice — powered by neurwerk';
-+const marker = `\n\n---\n${noticeHeading}\n`;
-+const heading = '\n\n---\n**PII protection notice — ';
-+const opening = '\n\n<details>\n<summary>Show details</summary>\n\n';
+@@ -0,0 +1,38 @@
++const divider = '\n\n---';
++const opening = '\n<details>\n<summary>';
++const summaryEnd = '</summary>\n\n';
++const title = /^PII protection notice — [^<>\n]+ — powered by neurwerk$/;
 +const closing = '\n\n</details>';
-+const tableHeader = '| Entity | Request | Response |\n| --- | --- | --- |\n';
-+const routineActions = ['mask', 'replace', 'reversible_replace', 'redact', 'encrypt', 'hash'];
-+const counts = /^(?:; \d+ (?:transformed|masked) \(\d+ unique\))?$/;
-+
-+function isRoutine(line: string) {
-+  return (
-+    line === 'No sensitive data was detected by the configured policy.' ||
-+    line === 'Note: Sensitive data in this conversation was anonymized.' ||
-+    /^Face scan completed: \d+ detected\.$/.test(line) ||
-+    /^PII scan completed in \d+\.\d seconds\.(?: \d+ items? (?:was|were) identified for multiple PII entities; the strictest action was applied\.)?$/.test(
-+      line,
-+    )
-+  );
-+}
 +
 +type Notice = { visible: string; summary: string; report: string };
 +
-+// Only consume the gateway's trailing wrapper. Both parts still use the normal Markdown renderer.
-+export function splitNotice(content: string): Notice | null {
-+  const start = content.lastIndexOf(heading);
-+  if (start < 0) {
-+    return legacyNotice(content);
-+  }
-+  const end = content.trimEnd();
-+  const split = end.indexOf(opening, start);
-+  if (split < 0 || !end.endsWith(closing)) {
++// Only consume the gateway's trailing wrapper. Both parts use the normal Markdown renderer.
++export function splitNotice(content: string, streaming: boolean): Notice | null {
++  const split = content.lastIndexOf(opening);
++  if (split < 0) {
 +    return null;
 +  }
-+  const visible = end.slice(0, split);
-+  const title = visible.slice(start + heading.length).split('\n', 1)[0];
-+  const report = end.slice(split + opening.length, -closing.length);
-+  if (!title.endsWith(' — powered by neurwerk**') || !report || /<\/?details\b/i.test(report)) {
++  const end = content.indexOf(summaryEnd, split + opening.length);
++  if (end < 0) {
 +    return null;
 +  }
-+  return { visible, summary: 'Show details', report };
-+}
-+
-+// Keep existing conversations readable until all replies use the gateway wrapper.
-+function legacyNotice(content: string): Notice | null {
-+  const start = content.lastIndexOf(marker);
-+  if (start < 0) {
-+    return null;
-+  }
-+  const body = content.slice(start + marker.length).trimEnd();
-+  const [prose, rows, extra] = body.split(tableHeader);
-+  if (extra != null || prose.includes('|') || (rows != null && prose && !prose.endsWith('\n'))) {
-+    return null;
-+  }
-+  const visible = [content.slice(0, start), '---'];
-+  const report: string[] = [];
-+  for (const line of prose.split('\n')) {
-+    if (line) {
-+      (isRoutine(line) ? report : visible).push(line);
++  const visible = content.slice(0, split).trimEnd();
++  const summary = content.slice(split + opening.length, end);
++  if (summary === 'Show details') {
++    const prefix = `${divider}\n**`;
++    const start = visible.lastIndexOf(prefix);
++    const heading = visible.slice(start + prefix.length).split('\n', 1)[0];
++    if (start < 0 || !heading.endsWith('**') || !title.test(heading.slice(0, -2))) {
++      return null;
 +    }
++  } else if (!visible.endsWith(divider) || !title.test(summary)) {
++    return null;
 +  }
-+  if (rows != null) {
-+    for (const row of rows.split('\n')) {
-+      const match = /^\| ([\w ]+) \| `([\w-]+)`: \d+ detected([^|]*) \| (-|\d+ restored) \|$/.exec(
-+        row,
-+      );
-+      if (!match) {
-+        return null;
-+      }
-+      const [, entity, action, detail] = match;
-+      if (entity === 'Face' && detail.startsWith('; ')) {
-+        visible.push(`Face: ${detail.slice(2)}.`);
-+      } else if (action === 'reroute') {
-+        if (!prose.includes('Effective route:') || !counts.test(detail)) {
-+          visible.push(`${entity}: rerouted${detail}.`);
-+        }
-+      } else if (action === 'pass' && !detail) {
-+        if (!prose.includes('passed through by policy')) {
-+          visible.push(`${entity}: passed through by policy.`);
-+        }
-+      } else if (!routineActions.includes(action) || !counts.test(detail)) {
-+        return null;
-+      }
-+    }
-+    report.push(tableHeader + rows);
++  const body = content.slice(end + summaryEnd.length).trimEnd();
++  const complete = body.endsWith(closing);
++  const report = complete ? body.slice(0, -closing.length) : body;
++  if ((!complete && !streaming) || /<\/?details\b/i.test(report)) {
++    return null;
 +  }
-+  return report.length
-+    ? { visible: visible.join('\n\n'), summary: noticeHeading, report: report.join('\n\n') }
-+    : null;
++  return { visible, summary, report };
 +}
