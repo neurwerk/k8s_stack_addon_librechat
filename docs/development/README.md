@@ -28,6 +28,6 @@ mise exec -- uv run --locked --project tooling addon-check "$PWD" --base /absolu
 | Composition, value precedence and prerequisites | [releases](../../releases/librechat) and [release manifest](../../release/manifest.yaml). |
 | Regression checks | [tests/charts](../../tests/charts), including catalog ownership, attachments and delegated files. |
 
-Keep application image pins in owning chart defaults. Before changing an upstream image, follow shared [image-release guidance](https://github.com/neurwerk/docs/blob/main/dev/operations/image-releases.md), including verification of the permission adapter against the target image. Local chart tests cannot establish compatibility with an unexamined upstream runtime.
+Keep application image pins in owning chart defaults. Before changing an upstream image, follow shared [image-release guidance](https://github.com/neurwerk/docs_dev/blob/main/operations/image-releases.md), including verification of the permission adapter against the target image. Local chart tests cannot establish compatibility with an unexamined upstream runtime.
 
 `tooling-build` takes explicit `VERSION` and `REVISION`, uses `tooling/` as its context, and installs one locked environment on the pinned Python base. Native permission code is staged into `/work/payloads` through shared helpers, then executed by the pinned application image; the staging container receives no credentials or ServiceAccount token.
