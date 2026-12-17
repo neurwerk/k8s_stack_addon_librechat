@@ -242,6 +242,10 @@ data:
       {{ . }}:
         type: streamable-http
         url: {{ printf "%s/mcp/%s" $.Values.frontendLibrechat.agentGateway.origin . | quote }}
+        {{- with get ((index $.Values "mcp-servers").contextforgeTimeoutSeconds | default dict) . }}
+        {{- /* Allow five seconds for the gateway to return its response. */}}
+        timeout: {{ mul (add . 5) 1000 }}
+        {{- end }}
         requiresOAuth: false
         headers:
           Authorization: {{ printf "Bearer {{LIBRECHAT_OPENID_ACCESS_TOKEN}}" | quote }}

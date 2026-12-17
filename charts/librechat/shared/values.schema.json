@@ -20,6 +20,10 @@
   "properties": {
     "openrouterCatalog": {"$ref": "#/definitions/flag"},
     "mcp-servers": {"type": ["object", "null"], "properties": {
+      "contextforgeTimeoutSeconds": {
+        "type": "object",
+        "additionalProperties": {"type": "integer", "minimum": 1, "maximum": 3600}
+      },
       "enabled": {"type": "boolean"},
       "catalog": {"type": ["object", "null"], "properties": {
         "presets": {"type": ["object", "null"], "additionalProperties": {"$ref": "#/definitions/flag"}},
